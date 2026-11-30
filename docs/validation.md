@@ -1,10 +1,10 @@
 # Validation
 
-Every physics claim in FAX is a test in `tests/`, tied to an analytic result
+Every physics claim in ALFVEX is a test in `tests/`, tied to an analytic result
 or a published number. CI runs them on Python 3.10–3.13 in float64. The numbers
 below are the test thresholds and the measured values of the tests named here.
 
-**Scope.** FAX is a reduced model: restricted finite-$\beta$ terms (experimental), sound coupling in the continuum only (no BAE eigenmodes), no continuum or
+**Scope.** ALFVEX is a reduced model: restricted finite-$\beta$ terms (experimental), sound coupling in the continuum only (no BAE eigenmodes), no continuum or
 electron damping in the released code, no trapped particles, finite orbit width or finite Larmor radius in the drive, which is zero-orbit-width,
 passing-only and perturbative (valid to about 200 keV in the Könies case). Every gate below is a statement inside that scope;
 "Not done" at the end lists the rest. Derivatives are first order ({doc}`api`).
@@ -60,8 +60,8 @@ gate is not met or not yet run. The numbers behind each row are in the detailed 
 | Drive sign rules | `test_drive_sign_and_flat_profile` | flat, peaked, hollow, $\pm n$ |
 | Drive gradients vs finite differences | `test_gradients_match_finite_differences`, `test_geometry_and_mode_gradients` | 1e-5 (density, $T_f$, $\omega$, every geometry leaf and the mode) |
 | CTOK global TAE driven | `test_ctok_global_tae_drive` | 272.8 kHz mode, $\gamma/\omega$ = 7.0e-4, 3.3e-3 at 25, 50 keV (9.2e-4, 3.6e-3 with the $n/\iota$ form) |
-| LP-QA drive: helical sidebands, gradient through vmex geometry | `test_stellarator_drive_gradient_and_sidebands` | $k \ne n$ resonances present; FAX chain AD vs FD ≤ 1e-4 |
-| vmex → booz_xform_jax → FAX continuum | `test_vmec_input_to_continuum` | runs, finite |
+| LP-QA drive: helical sidebands, gradient through vmex geometry | `test_stellarator_drive_gradient_and_sidebands` | $k \ne n$ resonances present; ALFVEX chain AD vs FD ≤ 1e-4 |
+| vmex → booz_xform_jax → ALFVEX continuum | `test_vmec_input_to_continuum` | runs, finite |
 | Compression harmonics of an elliptic torus, $\epsilon_{\pm2,0} = (\kappa^2-1)/2(\kappa^2+1)$ | `test_continuum_cost_of_an_elliptic_torus` | exact to 1e-12; $f_\mathrm{cont}$ analytic; AD vs FD 1e-7 |
 | $f_\mathrm{cont}$ descent step through vmex | `test_continuum_cost_gradient_step_and_vmex_terms` | decreases; vmex aspect on the same state |
 | Boundary gradient and FE radial refinement | `test_boundary_gradient_and_radial_refinement` | AD vs FD 1e-4 at 16, 32, 64 nodes; first-order convergence |
@@ -74,7 +74,7 @@ gate is not met or not yet run. The numbers behind each row are in the detailed 
 
 ## Continuum
 
-**Uniform field.** {func}`fax.circular_torus` with $\epsilon_B = 0$ and
+**Uniform field.** {func}`alfvex.circular_torus` with $\epsilon_B = 0$ and
 $\iota$ from 0.3 to 0.6, harmonics $n = 1, 2$, $m = 0..4$: every branch equals
 $|n - m\iota|\,v_A/R_0$ to 1e-9.
 
@@ -82,7 +82,7 @@ $|n - m\iota|\,v_A/R_0$ to 1e-9.
 `boozmn_ctok.nc` with $n_s = 101$, $n = 2$, $m = 0..12$, deuterium at
 10¹⁹ m⁻³). The packet's `boozmn` file lacks the outer half surface
 (`read_boozmn` warns), and the STELLGAP output of the packet was built from a
-metric that averages it with zeros: FAX differs from it by 5.2% at $s = 0.965$
+metric that averages it with zeros: ALFVEX differs from it by 5.2% at $s = 0.965$
 and 16.4% at $s = 0.975$. Against STELLGAP rerun with that surface restored
 from the packet's `wout` (`tests/data/PROVENANCE.md`), the relative error of the
 13 branches per surface on 97 surfaces is: mean 4.2e-3, 95th percentile
@@ -97,8 +97,8 @@ there. Timings of the eigensolvers, at equal accuracy, are in the {ref}`performa
 ### Performance at equal accuracy
 
 `examples/benchmark.py` (`RESEARCH = True` for the whole table) solves one assembled pencil $F y = \lambda G y$ three ways and checks every answer
-before comparing speed: `targeted` is `fax.eigenmodes(target_hz, count)` (SOLVAX shift-invert, `tol = 1e-10`),
-`dense-jax` is `fax.eigenmodes()` (FAX's jitted dense generalized solve of all $NH$ modes) and `dense-scipy` is
+before comparing speed: `targeted` is `alfvex.eigenmodes(target_hz, count)` (SOLVAX shift-invert, `tol = 1e-10`),
+`dense-jax` is `alfvex.eigenmodes()` (ALFVEX's jitted dense generalized solve of all $NH$ modes) and `dense-scipy` is
 `scipy.linalg.eigh(F, G)`, the reference. Each (case, method) runs in a fresh process: cold is compile plus first call,
 warm is the median of five `block_until_ready` calls (two for the slow dense rows), forward includes assembly, and the
 gradient is `jax.grad` of `frequency_hz` (mean of the requested modes) with respect to every geometry array. $\eta$ is
@@ -200,11 +200,11 @@ $1/N$ ($N = 40$ and $160$). No discrete mode appears outside the continuum.
 with AE3D's edge extrapolation, $n = 2$, $m = 0..12$. The matrix leading
 blocks and the operator continuum agree within 1%. Six global modes, matched
 to AE3D's eigenvectors by nodal cosine above 0.90, agree in frequency within 0.185 to 1.346% (gate 1.5%). The table gives,
-for each AE3D mode, the FAX mode of largest nodal cosine $|u^Tv|/(\|u\|\|v\|)$, the inertia-norm cosine
-$|u^TGv|/\sqrt{(u^TGu)(v^TGv)}$ with FAX's $G$ at that mode, the FAX mode of largest inertia-norm cosine, and the Rayleigh
-quotient of the AE3D vector on FAX's $F$ and $G$ (32 × 4 angles, all 1287 FAX modes):
+for each AE3D mode, the ALFVEX mode of largest nodal cosine $|u^Tv|/(\|u\|\|v\|)$, the inertia-norm cosine
+$|u^TGv|/\sqrt{(u^TGu)(v^TGv)}$ with ALFVEX's $G$ at that mode, the ALFVEX mode of largest inertia-norm cosine, and the Rayleigh
+quotient of the AE3D vector on ALFVEX's $F$ and $G$ (32 × 4 angles, all 1287 ALFVEX modes):
 
-| AE3D (kHz) | FAX, nodal match (kHz) | Difference | Nodal cosine | Inertia-norm cosine there | Best inertia-norm match (kHz), cosine | Rayleigh quotient (kHz) | Reading |
+| AE3D (kHz) | ALFVEX, nodal match (kHz) | Difference | Nodal cosine | Inertia-norm cosine there | Best inertia-norm match (kHz), cosine | Rayleigh quotient (kHz) | Reading |
 |---|---|---|---|---|---|---|---|
 | 337.917 | 272.770 | −19.279% | 0.9066 | 0.2293 | 350.360, 0.4417 | 329.330 | unmatched |
 | 343.649 | 344.284 | +0.185% | 0.9077 | 0.7955 | 344.284, 0.7955 | 346.562 | matched |
@@ -216,7 +216,7 @@ quotient of the AE3D vector on FAX's $F$ and $G$ (32 × 4 angles, all 1287 FAX m
 
 A mode is matched in frequency when the nodal cosine exceeds 0.90 and the frequencies differ by less than 1.5%, and in shape
 when the inertia-norm cosine at that match exceeds 0.5. The nodal cosine weights every node and harmonic equally; the inertia
-norm weights them by $\mu_0\rho|\nabla\Phi|^2/B^2$, the energy of the mode. The test asserts the numbers of plan step 1.7 to their printed digits (0.01 kHz, 1e-3) and the other entries, which are FAX's own output from an earlier independent run, as regressions to 1e-3 kHz and 1e-4 (a relative perturbation of 1e-12 of the matrices moves them by less than 4e-9). With the $J_\parallel$ and pressure terms on (`finite_beta=True`) the 337.92 kHz row is nodal 0.720 at 267.57 kHz, inertia-norm 0.537 at 349.06 kHz, Rayleigh quotient 337.11 kHz, and the operator has seven negative $\omega^2$; this is asserted as a regression of FAX, with no independent value to compare (AE3D's own run moves the mode only to 338.18 kHz when its current and pressure terms are off).
+norm weights them by $\mu_0\rho|\nabla\Phi|^2/B^2$, the energy of the mode. The test asserts the numbers of plan step 1.7 to their printed digits (0.01 kHz, 1e-3) and the other entries, which are ALFVEX's own output from an earlier independent run, as regressions to 1e-3 kHz and 1e-4 (a relative perturbation of 1e-12 of the matrices moves them by less than 4e-9). With the $J_\parallel$ and pressure terms on (`finite_beta=True`) the 337.92 kHz row is nodal 0.720 at 267.57 kHz, inertia-norm 0.537 at 349.06 kHz, Rayleigh quotient 337.11 kHz, and the operator has seven negative $\omega^2$; this is asserted as a regression of ALFVEX, with no independent value to compare (AE3D's own run moves the mode only to 338.18 kHz when its current and pressure terms are off).
 
 The AE3D values come from the answer packet. `egn_values.dat` stores $\sqrt{f^2}$ for $f^2 \ge 0$ and $f^2$ itself for the
 five negative roots of the 1287, so the fixture keeps the signed $f^2$ of `egn_mode_asci.dat`. The exported matrices
@@ -229,18 +229,18 @@ effect on CTOK.
 **Independent operator and the QA archive (uwplasma/fax#9).** E. Lascas Neto
 built a separate physical-potential assembly of the same weak form (Gauss
 quadrature at sampled geometry, Knyazev et al. 2026). On CTOK it agrees with
-{func}`fax.global_matrices` to within 5.6e-4 on every AE3D-matched mode, with
-identical mode counts, while FAX assembles 2.4× faster (0.15 s vs 0.35 s at
+{func}`alfvex.global_matrices` to within 5.6e-4 on every AE3D-matched mode, with
+identical mode counts, while ALFVEX assembles 2.4× faster (0.15 s vs 0.35 s at
 $N = 99$, $H = 13$). On the precise-QA case of Knyazev et al. (archive DOI
 10.5281/zenodo.21299908) the archived AE3D mode is at 30.31 kHz: public AE3D
 formulas reproduce it (30.30 kHz, profile error 4%), while the physical index
 assignment gives 27.57 kHz. This is the same AE3D shear-index discrepancy as
 the pinned CTOK block comparison below, found independently. Its manufactured-solution benchmark is
 ported to `test_manufactured_solution_and_regular_axis_interpolation`, and its
-regular axis extension $(s/s_0)^{m/2}$ to {meth}`fax.geometry.Geometry.interpolate`.
+regular axis extension $(s/s_0)^{m/2}$ to {meth}`alfvex.geometry.Geometry.interpolate`.
 
 **The CTOK TAE: pinned block comparison.** AE3D's TAE at 337.9 kHz is not
-reproduced by FAX. Both operators were fed the same metric input and compared
+reproduced by ALFVEX. Both operators were fed the same metric input and compared
 block by block.
 
 - *Build.* AE3D v31 (`ae_solve_version31.f`, ORNL-Fusion/AE3D commit
@@ -254,12 +254,12 @@ block by block.
   initialising; the result is unchanged), writes the coefficient blocks and matrices in double precision and switches the
   shear, current and pressure terms from the environment. `tests/data/ae3d_v31_ctok.npz` keeps the blocks of surfaces 45
   and 46 ($s = 0.45$, $0.46$) and the assembled matrix.
-- *Inertia and base bending agree.* With FAX fed AE3D's own input, the inertia blocks $a$, $b$, $d$ agree to 1e-9 (AE3D's
-  $b(i, j)$ is the coefficient of $f_if_j'$, FAX's $B^T$), and the $f'f'$ and $ff$ bending blocks without shear to 2e-6 and
+- *Inertia and base bending agree.* With ALFVEX fed AE3D's own input, the inertia blocks $a$, $b$, $d$ agree to 1e-9 (AE3D's
+  $b(i, j)$ is the coefficient of $f_if_j'$, ALFVEX's $B^T$), and the $f'f'$ and $ff$ bending blocks without shear to 2e-6 and
   5e-7. The symmetric part of the $\iota'$ $f'f$ block agrees to 3e-6.
 - *Three $\iota'$ terms differ* (AE3D `ae_solve_version31.f` line numbers):
 
-  | Term | AE3D v31 | Energy functional (FAX, quadrature) |
+  | Term | AE3D v31 | Energy functional (ALFVEX, quadrature) |
   |---|---|---|
   | antisymmetric $\iota'$ $f'f$ block, `stell_rfp_specific_term2` (912–913, `bb2`, 935) | $-g^{ss}a^2\iota'\,m_j\kappa_i$: the transposed index pattern of the $f_if_j'$ coefficient that `element` (1430–1436) assumes, so the antisymmetric part has the opposite sign (equal magnitude, 3e-5) | $-g^{ss}a^2\iota'\,m_i\kappa_j$ |
   | $\iota'$ $ff$ block, `term3` (914–917, `dd1`, 947) | $a'^2\kappa_i\kappa_j + a^2\iota'^2m_im_j$, and $-g^{ss}aa'\iota'(\kappa_im_j - \kappa_jm_i)$ is antisymmetric, so `dd = dd1 + dd2 + dd2^T` and the final symmetrization drop it | adds $g^{ss}aa'\iota'(\kappa_im_j + \kappa_jm_i)$ |
@@ -268,25 +268,25 @@ block by block.
   The $\iota'g^{s\zeta}$ terms (`term6`, `term7`, lines 922–925) are computed but commented out of `dd2` (967–968); they are
   0.1% of the $\iota'$ $ff$ block for CTOK and not examined further. Here $a = B/(G + \iota I)$ and $\kappa = n - \iota m$.
 - *Quadrature.* Using AE3D's own metric input, a real-space quadrature of $\int|\nabla u|^2dV$ ($u$ from $B/(G + \iota I)$,
-  $\iota$, spectral angle derivatives and second-order radial differences, no FAX code) for five smooth potentials
-  ($m = 2..5$, $n = 2$, radial profiles $(s(1-s))^4$ times Chebyshev polynomials) differs from FAX's assembled $F$ by
+  $\iota$, spectral angle derivatives and second-order radial differences, no ALFVEX code) for five smooth potentials
+  ($m = 2..5$, $n = 2$, radial profiles $(s(1-s))^4$ times Chebyshev polynomials) differs from ALFVEX's assembled $F$ by
   0.13–0.30% and from AE3D's assembled matrix by 1.8–37%.
 - *The TAE.* The Rayleigh quotient of AE3D's 338.2 kHz eigenvector (no current term) is 338.2 kHz in AE3D's blocks and
-  324.2 kHz in FAX's blocks under AE3D's assembly (326.9 kHz under FAX's). Correcting the three terms in AE3D's own Fortran
+  324.2 kHz in ALFVEX's blocks under AE3D's assembly (326.9 kHz under ALFVEX's). Correcting the three terms in AE3D's own Fortran
   (switches `1`, `2`, `3` of the instrumented build, assembled by AE3D's own routine) removes the localized
-  ($s \approx 0.46$) gap modes at 240.9, 244.9, 338.2 and 355.6 kHz and gives them at 258.9, 264.9 and 266.4 kHz; FAX's blocks
-  assembled by AE3D's `element` give 258.8, 264.7 and 266.3 kHz. Alone, the index swap (`1`) gives localized modes at 298.8, 309.4 and 324.0 kHz, the $g^{s\theta}$ sign (`3`) at 298.2 and 303.3 kHz, and the restored $a'\iota'$ cross term (`2`) leaves them at 241.4, 245.2, 338.1 and 355.4 kHz (a negligible term here). With FAX's own assembly the localized gap modes
+  ($s \approx 0.46$) gap modes at 240.9, 244.9, 338.2 and 355.6 kHz and gives them at 258.9, 264.9 and 266.4 kHz; ALFVEX's blocks
+  assembled by AE3D's `element` give 258.8, 264.7 and 266.3 kHz. Alone, the index swap (`1`) gives localized modes at 298.8, 309.4 and 324.0 kHz, the $g^{s\theta}$ sign (`3`) at 298.2 and 303.3 kHz, and the restored $a'\iota'$ cross term (`2`) leaves them at 241.4, 245.2, 338.1 and 355.4 kHz (a negligible term here). With ALFVEX's own assembly the localized gap modes
   are 268.5, 270.1 and 279.1 kHz. The 3–4% left between the two assemblies is AE3D's
   `element`: it uses the node value on the diagonal and `rho_int_1drv_a = rho_int_1drv_b = 0`, so the symmetric part of the
   $f'f$ coupling contributes nothing, although $\int b\,(f_if_j)'\,ds = -\int b'f_if_j\,ds$ does not vanish; with the
-  corrected blocks it still errs by 4–17% on the smooth potentials above, and by 0.13–0.7% under FAX's element-averaged
+  corrected blocks it still errs by 4–17% on the smooth potentials above, and by 0.13–0.7% under ALFVEX's element-averaged
   assembly.
 
 The cause of the CTOK TAE discrepancy is therefore established for the bending blocks: the three $\iota'$ terms above (and,
 at the 3–4% level, AE3D's treatment of the symmetric $f'f$ coupling). It does not follow that AE3D's published results
 change: the Könies case is insensitive to $\iota'$ (4.061e5 vs 4.067e5 rad/s without it). This has not been reported upstream.
 
-**Könies 2018 ITPA TAE.** {func}`fax.circular_torus` with $R_0 = 10$ m,
+**Könies 2018 ITPA TAE.** {func}`alfvex.circular_torus` with $R_0 = 10$ m,
 $a = 1$ m, $B_0 = 3$ T, $q = 1.71 + 0.16s$, $\epsilon_B = a/R_0$, hydrogen at
 2·10¹⁹ m⁻³, $n = 6$, $m = 5..16$:
 
@@ -319,7 +319,7 @@ Könies ITPA, $p(s) = 7.17\cdot10^3 - 6.811\cdot10^3 s - 358.5 s^2$ Pa
 | vmex with $p(s)$, $N_s = 100$–400 | 4.1271e5 | 3.9482e5 (−4.3%, overlap 0.98) |
 
 CAS3D, which is compressible and uses the shifted finite-$\beta$
-equilibrium, gives 4.01e5. FAX with both terms is 1.5% below it, and 2.9% above
+equilibrium, gives 4.01e5. ALFVEX with both terms is 1.5% below it, and 2.9% above
 it without them. The remaining gap is plausibly the sound coupling
 ($\gamma p|\nabla\cdot\boldsymbol\xi|^2$), which the reduced model drops
 and which raises the frequency. In the ad hoc equilibrium, which has no
@@ -337,17 +337,17 @@ modes by 0.1–10% (388 → 428 kHz; overlaps with AE3D fall to 0.72–0.87).
 `test_ae3d_ctok_parity` keeps the default `finite_beta=False`.
 
 AE3D's shipped CTOK run already includes its $J_\parallel$ term (`jprl_coef` is nonzero in `ae_metric.dat`). It has five
-unstable near-axis modes (lowest $\omega^2 = -1.9\cdot10^{10}$ s⁻², $-480$ kHz²; one, $-15$ kHz², with the term off), like FAX's, but it moves the
-modes between 100 and 800 kHz by at most 0.39% (median 0.02%; those near 388 kHz by at most 0.06%), whereas FAX's moves them by up to
-10%. The $J_\parallel$ blocks do not agree: AE3D's block (`F(SJPD) - F(SD)` of the instrumented runs, norm 299) against FAX's
-(norm 370 in the same units) differ by a relative 1.2–1.4 for either sign, and by 0.86 even when FAX's $K$ is fed AE3D's own
+unstable near-axis modes (lowest $\omega^2 = -1.9\cdot10^{10}$ s⁻², $-480$ kHz²; one, $-15$ kHz², with the term off), like ALFVEX's, but it moves the
+modes between 100 and 800 kHz by at most 0.39% (median 0.02%; those near 388 kHz by at most 0.06%), whereas ALFVEX's moves them by up to
+10%. The $J_\parallel$ blocks do not agree: AE3D's block (`F(SJPD) - F(SD)` of the instrumented runs, norm 299) against ALFVEX's
+(norm 370 in the same units) differ by a relative 1.2–1.4 for either sign, and by 0.86 even when ALFVEX's $K$ is fed AE3D's own
 $J_\parallel/B$ and $B_\rho$. AE3D's input is itself inconsistent with its embedding: its `brho` has rms 1.3e-2–3.6e-2, while
 $\mathbf B\cdot\mathbf r_s$ of the file's own Boozer embedding is below 1e-5, and its
 $J_\parallel/B$ has a standard deviation of 0.2–0.8 over a surface where the curl of the embedded field is constant to 2e-3
 of $\max|\sigma|$ (`test_finite_beta_terms_match_real_space_quadrature`). The cause of the $J_\parallel$ disagreement is not established, and the
 CTOK TAE does not depend on it (338.18 kHz without, 337.92 kHz with the term).
 
-**Form of the kink term.** FAX assembles the direct form
+**Form of the kink term.** ALFVEX assembles the direct form
 $\int\sigma\,\mathbf b\cdot(\nabla\tilde\phi^*\times\nabla u)\,dV$, not AE3D's paper form with $\nabla\sigma$; the two differ by
 $-\int u\sigma(\nabla\times\mathbf b)\cdot\nabla\tilde\phi^*\,dV$ ({doc}`theory`, section 4). On the CTOK test potential of
 `test_finite_beta_terms_match_real_space_quadrature` ($n = 2$, $m = 3$, $4$), as fractions of the bending energy
@@ -360,13 +360,13 @@ analysis (no implementation change).
 The archive of Knyazev et al. (2026; Zenodo DOI 10.5281/zenodo.21299907, CC-BY-4.0) holds a precise-QA equilibrium
 (`nfp = 2`, aspect 6, finite-$\beta$ VMEC, `boozmn_betaQA.nc`), its STELLGAP continuum and its AE3D spectrum with the kink
 term removed. `tests/data/knyazev_qa.npz` (0.67 MB) reduces it; `tests/data/PROVENANCE.md` has hashes and switches, and
-`examples/knyazev_qa.py` with `RESEARCH = True` reproduces every number below (15 min, 8 GB; the helpers are in `tests/knyazev_ref.py`). FAX runs with
+`examples/knyazev_qa.py` with `RESEARCH = True` reproduces every number below (15 min, 8 GB; the helpers are in `tests/knyazev_ref.py`). ALFVEX runs with
 `finite_beta=False`, a flat density of 1.88e-6 kg/m$^3$ (the decks are not in the archive; the value reproduces the
-continuum), AE3D's 49 nodes $s = 0.02..0.98$ and its 162 harmonics. AE3D's sine basis is FAX's operator on
+continuum), AE3D's 49 nodes $s = 0.02..0.98$ and its 162 harmonics. AE3D's sine basis is ALFVEX's operator on
 $(m, n), (-m, -n)$ restricted to the odd subspace.
 
 ```{image} _static/knyazev_qa.png
-:alt: Precise-QA continuum and gap band, the archived global mode in FAX's eigenbasis, convergence with the harmonics
+:alt: Precise-QA continuum and gap band, the archived global mode in ALFVEX's eigenbasis, convergence with the harmonics
 :width: 100%
 ```
 
@@ -375,17 +375,17 @@ branches each) the relative L2 error is mean 3.0e-3, p95 3.4e-3, max 4.3e-3 in t
 (3.5e-3 mean, 4.4e-3 max in the odd sector), unchanged between grids of 48 x 32 and 112 x 72 where unaliased. The branches
 that bracket the archived global mode's gap at $s > 0.25$ agree to 1.0% (the lower, median 0.4%) and 3.0% (the upper, near 35 kHz, median 1%). The
 spectrum of AE3D is dense: only 3 of its 7938 eigenvalues above 5 kHz are 1% from both neighbours, so **no isolated
-frequency exists** in this case, and 56 eigenvalues are negative (AE3D's own, down to $-84$ kHz$^2$); FAX's operator is
+frequency exists** in this case, and 56 eigenvalues are negative (AE3D's own, down to $-84$ kHz$^2$); ALFVEX's operator is
 positive by construction.
 
 **The gap band.** The paper follows one radially global mode at 30.309 kHz. It sits in a continuum gap (26-35 kHz at
 mid-radius) that holds 82 AE3D eigenvalues, of which 20 are radially extended (inverse participation ratio of at least 0.3
 of the nodes) and mid-gap (mean position at least 0.25 of the way between the STELLGAP branches that bracket them, radius-weighted).
-FAX is judged on the same rule. $\hat f$ is the Rayleigh quotient of the archived eigenvector in FAX's $F$, $G$;
-"best" is the FAX mode with the largest $G$-overlap with the archived global mode; "contained" is the mean fraction of each
-archived band mode inside FAX's band subspace.
+ALFVEX is judged on the same rule. $\hat f$ is the Rayleigh quotient of the archived eigenvector in ALFVEX's $F$, $G$;
+"best" is the ALFVEX mode with the largest $G$-overlap with the archived global mode; "contained" is the mean fraction of each
+archived band mode inside ALFVEX's band subspace.
 
-| nodes | harmonics | grid | modes in gap (AE3D 82) | band modes (AE3D 20) | global $\hat f$ shift | best FAX mode kHz (overlap) | band mean $\hat f$ shift | contained |
+| nodes | harmonics | grid | modes in gap (AE3D 82) | band modes (AE3D 20) | global $\hat f$ shift | best ALFVEX mode kHz (overlap) | band mean $\hat f$ shift | contained |
 |---|---|---|---|---|---|---|---|---|
 | 49 | 24 | 48 x 32 | 73 | 14 | +0.9% | 29.58 (0.14) | +8.6% | 0.22 |
 | 49 | 40 | 48 x 32 | 74 | 22 | -0.0% | 29.79 (0.19) | +3.5% | 0.49 |
@@ -396,22 +396,22 @@ archived band mode inside FAX's band subspace.
 | 99 | 40 | 48 x 32 | 139 | 29 | -0.5% | 30.35 (0.14) | +2.9% | 0.40 |
 
 Harmonics are the largest by the energy of the archived band. The last 162-harmonic, 49-node row is AE3D's own setting;
-its global-mode quotient is 28.76 kHz against the archived 30.31. The localization of the best FAX mode matches the archived
+its global-mode quotient is 28.76 kHz against the archived 30.31. The localization of the best ALFVEX mode matches the archived
 one (IPR 32 against 35 nodes, centroid $s$ 0.41 against 0.49).
 
 **Convergence.** The angular grid is converged: 48 x 32 and 64 x 48 give identical numbers to the digits printed, and the band
-subspaces coincide (cosines 1.00). Harmonics and nodes are not: FAX's own band subspace is 0.55 inside itself between 40 and
+subspaces coincide (cosines 1.00). Harmonics and nodes are not: ALFVEX's own band subspace is 0.55 inside itself between 40 and
 64 harmonics, 0.55 between 64 and 96, 0.64 between 24 and 49 nodes and 0.58 between 49 and 99. The number of modes in the gap
 scales with the nodes (39, 74, 139 at 24, 49, 99), so counts compare only at AE3D's 49 nodes; the quotient of the archived
 mode converges only when all of its harmonics are kept (+0.9% to -5.1%).
 
 **Verdict.** What agrees: the continuum (0.3%, gap edges 1-3%), the count (18-22 against 20), frequency range
 (28.4-34.9 against 28.6-33.2 kHz) and localization of the gap band at AE3D's resolution. What does not: the archived global
-mode is not a FAX eigenmode. At matched settings its energy in FAX's operator is 5.1% below its AE3D eigenvalue, and it is
-spread over many FAX modes (27.6-30.7 kHz, largest overlap 0.18 at 27.61 kHz). PR #9 recorded the same from a separate
-assembly: FAX with physical shear indices 27.57 kHz, and a reconstruction of AE3D's public formulas 30.30 kHz (diagnostic
+mode is not a ALFVEX eigenmode. At matched settings its energy in ALFVEX's operator is 5.1% below its AE3D eigenvalue, and it is
+spread over many ALFVEX modes (27.6-30.7 kHz, largest overlap 0.18 at 27.61 kHz). PR #9 recorded the same from a separate
+assembly: ALFVEX with physical shear indices 27.57 kHz, and a reconstruction of AE3D's public formulas 30.30 kHz (diagnostic
 numbers, not rerun here; its operator is not in this repository). The 27.6 kHz mode is therefore reproducible, but it is
-not unique: in this near-degenerate band the mode-by-mode eigenvectors are ill-conditioned, FAX's own band subspace moves
+not unique: in this near-degenerate band the mode-by-mode eigenvectors are ill-conditioned, ALFVEX's own band subspace moves
 by 36-45% under refinement, and the overlap with AE3D (0.4) is of that size. This is consistent with, but does not
 establish, a difference through AE3D's shear cross terms (the CTOK discussion above): the pinned AE3D v31 build exists, but the
 QA deck has not been run through its blocks here, so the cause is unresolved. `finite_beta` terms are off, as in the archive.
@@ -430,7 +430,7 @@ QA deck has not been run through its blocks here, so the cause is unresolved. `f
   `mboz = 3`), with the lowest $n = 0$ global frequency ($m = 1$–3), only the
   FE radial grid is refined:
 
-  | nodes | f (kHz) | df/d`zs01` (kHz) | FAX AD vs FD |
+  | nodes | f (kHz) | df/d`zs01` (kHz) | ALFVEX AD vs FD |
   |---|---|---|---|
   | 16 | 294.648 | -62.528 | 3.4e-8 |
   | 32 | 294.219 | -61.230 | 3.5e-8 |
@@ -532,7 +532,7 @@ aspect ratio and $\iota$ hold. The reduction is smaller than Paul's
 60 evaluations, and the dominant (3, −8) gap barely moved, since closing it
 costs QS on this precise-QS start (QS row weight 0.1).
 
-**QA: which modes did the earlier example move?** `fax.classify_modes` on the initial geometry (LP-QA, $n_s = 16$,
+**QA: which modes did the earlier example move?** `alfvex.classify_modes` on the initial geometry (LP-QA, $n_s = 16$,
 `mboz = 6`, 24 nodes, `count = 6`) shows that the three lowest $n = 0$ global modes of the example below are
 **continuum-like**, not gap modes. Their frequencies 293.96–296.38 kHz sit on the $n = 0$ continuum minimum (the
 branch at 294–304 kHz over $s$), each peaks at its own radius ($s$ = 0.96, 0.92, 0.88, 0.84, 0.80, 0.76), the margin
@@ -591,12 +591,12 @@ component of the gradient; the 4 kHz change exceeds the budget by a factor 30. T
 above the 49-node one (it is axis-localized, `shift` 5.6e-3): the before and after values carry the same bias.
 The $f_\mathrm{cont}$ row of the example (11.1 before, 11.09 after) is printed for reference and is not optimized here.
 The $f_\mathrm{cont}$ values of the QH run above used Paul's hard mask; the smoothed mask of
-{func}`fax.continuum_cost` (softness 0.05) differs from it only for harmonics within 0.05 of the cut.
+{func}`alfvex.continuum_cost` (softness 0.05) differs from it only for harmonics within 0.05 of the cut.
 
 ## Fast-ion drive
 
 The drive is evaluated in Boozer geometry ({doc}`theory`, section 8); the
-tokamak gates use {func}`fax.circular_torus`, axisymmetric (`helical = 0`,
+tokamak gates use {func}`alfvex.circular_torus`, axisymmetric (`helical = 0`,
 `nzeta = 1`).
 
 - **Fu–Van Dam.** Weak toroidicity ($\varepsilon_B = 10^{-4}$, $R_0 = 10^4a$,
@@ -615,9 +615,9 @@ tokamak gates use {func}`fax.circular_torus`, axisymmetric (`helical = 0`,
 
   | $T_f$ (keV) | 100 | 200 | 300 | 400 |
   |---|---|---|---|---|
-  | FAX, Boozer geometry, $j$-form (10³ s⁻¹) | 4.29 | 16.39 | 32.72 | 64.48 |
-  | FAX, Boozer geometry, previous $n_h/\iota$ form | 4.33 | 16.52 | 32.94 | 64.85 |
-  | FAX, previous circular large-aspect-ratio model | 4.4 | 16.6 | 33.1 | 65 |
+  | ALFVEX, Boozer geometry, $j$-form (10³ s⁻¹) | 4.29 | 16.39 | 32.72 | 64.48 |
+  | ALFVEX, Boozer geometry, previous $n_h/\iota$ form | 4.33 | 16.52 | 32.94 | 64.85 |
+  | ALFVEX, previous circular large-aspect-ratio model | 4.4 | 16.6 | 33.1 | 65 |
   | Könies pooled ZLR band (not a reference) (10³ s⁻¹) | 8–10 | 25–33 | 38–43 | |
 
   The geometric path and the circular model differ in $O(\varepsilon)$ terms
@@ -626,30 +626,30 @@ tokamak gates use {func}`fax.circular_torus`, axisymmetric (`helical = 0`,
   trapped particles, FOW-free but FLR-free kinetics and different damping, and is **not** the comparison used
   here (rule 2: no fitting to the pooled band).
 - **ITPA ladder, rung 2 (fixed-mode ZOW).** Könies et al. (2018) fig. 1a has one zero-orbit-width curve, CAS3D-K (ZOW), valid at small
-  $T_f$ (table 1: no FOW, no FLR). The paper does not say whether it contains trapped particles, and FAX is passing-only,
+  $T_f$ (table 1: no FOW, no FLR). The paper does not say whether it contains trapped particles, and ALFVEX is passing-only,
   so the content is **not matched**. The dotted curve read off the vector figure (the points between 100 and 135 keV are hidden
-  behind other markers) and FAX (same mode, $\omega = 4.0\cdot10^5$ rad/s, eq. 1 density, Maxwellian):
+  behind other markers) and ALFVEX (same mode, $\omega = 4.0\cdot10^5$ rad/s, eq. 1 density, Maxwellian):
 
   | $T_f$ (keV) | 82 | 139 | 163 | 191 |
   |---|---|---|---|---|
   | CAS3D-K ZOW (10³ s⁻¹) | 4.26 | 14.60 | 19.98 | 25.17 |
-  | FAX, passing only (10³ s⁻¹) | 2.47 | 8.72 | 11.63 | 15.12 |
+  | ALFVEX, passing only (10³ s⁻¹) | 2.47 | 8.72 | 11.63 | 15.12 |
   | ratio | 0.58 | 0.60 | 0.58 | 0.60 |
   | $\gamma/\omega$ | 0.006 | 0.022 | 0.029 | 0.038 |
 
-  FAX is a constant 0.58–0.60 of the ZOW curve over a factor 2.3 in $T_f$, and the ratio is unexplained. It is not the
+  ALFVEX is a constant 0.58–0.60 of the ZOW curve over a factor 2.3 in $T_f$, and the ratio is unexplained. It is not the
   trapped share: the prefactor checks out from first principles, and the trapped part of the drive is at most 5% at 82–191 keV (the
   ratio is flat in $T_f$, while the drive is the $v_A/3$ resonance and dies toward the trapped-passing boundary). Open candidates:
   the content of CAS3D-K's ZOW curve (a passing-only run, Könies and Kleiber 2012, is not in the reference folder) and the $O(\epsilon)$
-  toroidal coupling of the finite-aspect VMEC equilibrium against FAX's first-order circular model. Missing damping is unknown, not zero: the paper
-  subtracts each code's damping so that $\gamma(T_f = 0) = 0$, FAX has no continuum, electron or ion Landau damping of the
+  toroidal coupling of the finite-aspect VMEC equilibrium against ALFVEX's first-order circular model. Missing damping is unknown, not zero: the paper
+  subtracts each code's damping so that $\gamma(T_f = 0) = 0$, ALFVEX has no continuum, electron or ion Landau damping of the
   mode ($\gamma_d$ would be subtracted). Frozen-mode validity: $\gamma/\omega$ stays below 5% up to 200 keV and reaches 8% and 16%
   at 300 and 400 keV, where the perturbative picture also loses the frequency shift of fig. 2 and finite orbit width. Rungs 3–5
   (FOW/ZLR, FLR, damping) are not started.
 - **Signs.** A flat profile gives equal damping for $(m, n)$ and $(-m, -n)$;
   a peaked profile drives $n > 0$ and damps $n < 0$ ($\iota\psi' > 0$); a
   hollow profile damps; bulk-ion Landau damping is positive.
-- **Gradients.** `jax.grad` with respect to every {class}`fax.Geometry` leaf and
+- **Gradients.** `jax.grad` with respect to every {class}`alfvex.Geometry` leaf and
   the mode, along a random direction, matches central differences to 1e-5.
 - **3-D structure** ({doc}`theory`, section 8). The gradient term is $j\,\partial_sF/(\omega Ze\psi')$ with the orbit's poloidal harmonic $j$,
   not the mode's $n_h/\iota$. (i) A tokamak (with and without $I$) and its helical relabelling $\theta' = \theta - N\zeta$
@@ -675,7 +675,7 @@ tokamak gates use {func}`fax.circular_torus`, axisymmetric (`helical = 0`,
   edge falls between nodes and its share of $\gamma$ (about 9% in that case) is lost without any warning. `nodes` [32]: 3.5e-3, 9e-4, 3.5e-4, 2e-5 at 8, 16, 32, 64.
   Near a rational surface of a 3-D equilibrium $\gamma$ depends on `guard` at the percent level (a true singularity, not
   noise): refine it there.
-- **CTOK.** The FAX TAE of the CTOK `boozmn` (272.8 kHz, $n = 2$, $m = 0..12$,
+- **CTOK.** The ALFVEX TAE of the CTOK `boozmn` (272.8 kHz, $n = 2$, $m = 0..12$,
   D at 10¹⁹ m⁻³) from the shift-invert solve, driven by deuterons with
   $n_f = 10^{17}(1 - s)^2$ m⁻³: $\gamma/\omega$ = 7.0e-4 (25 keV), 3.3e-3
   (50 keV), 1.57e-2 (100 keV); 9.2e-4, 3.6e-3, 1.6e-2 with the previous $n_h/\iota$ form; bulk-ion Landau damping at 1 keV is 2.6 s⁻¹.
@@ -684,7 +684,7 @@ tokamak gates use {func}`fax.circular_torus`, axisymmetric (`helical = 0`,
   deuterons, $n_f = 10^{15}(1 - s)^2$): resonances with $k \ne 1$ carry a
   fraction $10^{-6}$–$10^{-2}$ of $\gamma$, as expected for quasi-axisymmetry,
   and the pure helical sidebands $k = -3, 5$ (outside the mode's own $n$) are
-  nonzero. `jax.jvp` of {func}`fax.drive_risk` of {func}`fax.geometry_growth_rates`
+  nonzero. `jax.jvp` of {func}`alfvex.drive_risk` of {func}`alfvex.geometry_growth_rates`
   (FE interpolation, shift-invert eigenvectors differentiated implicitly,
   drive) along the re-solved geometry tangent of `rc01` matches FD
   to ≤ 1e-4 (5e-8 measured at 24 nodes). The full `jax.grad` through the vmex
@@ -698,7 +698,7 @@ tokamak gates use {func}`fax.circular_torus`, axisymmetric (`helical = 0`,
 ## Not done
 
 - Sound and fast-wave coupling in the global operator (no BAE eigenmodes; $\gamma p|\nabla\cdot\boldsymbol\xi|^2$
-  dropped there; the continuum has opt-in sound coupling), the Könies–Eremin 2010 coupled-continuum comparison, and the cause of the disagreement between AE3D's and FAX's $J_\parallel$ blocks for CTOK.
+  dropped there; the continuum has opt-in sound coupling), the Könies–Eremin 2010 coupled-continuum comparison, and the cause of the disagreement between AE3D's and ALFVEX's $J_\parallel$ blocks for CTOK.
 - Trapped and precessing fast ions in the drive (bounce-averaged
   precession resonances), and the covariant $B_s$ and $\delta B_\parallel$ in the drift.
 - Finite orbit width and finite Larmor radius in the drive.
@@ -713,5 +713,5 @@ tokamak gates use {func}`fax.circular_torus`, axisymmetric (`helical = 0`,
   `--drive` run lowers it by only 4.4%, 8500 → 8123 s⁻¹, at QS 1.1e-6 → 1.6e-6); a
   fast-ion resonance-band term; higher resolution ($n_s \ge 25$) and longer
   QH runs.
-- {func}`fax.circular_torus` has no Shafranov shift: it reproduces Könies'
+- {func}`alfvex.circular_torus` has no Shafranov shift: it reproduces Könies'
   ad hoc equilibrium, not the CAS3D one.

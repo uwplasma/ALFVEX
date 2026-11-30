@@ -11,38 +11,38 @@ import numpy as np
 import pytest
 from netCDF4 import Dataset
 
-import fax
-from fax.continuum import MU0, generalized_eigh
-from fax.eigen import dense, global_matrices
+import alfvex
+from alfvex.continuum import MU0, generalized_eigh
+from alfvex.eigen import dense, global_matrices
 
 DATA = Path(__file__).parent / "data"
 
 
 def test_uniform_field_continuum_is_k_parallel_v_alfven():
-    geo = fax.circular_torus(iota=jnp.linspace(0.3, 0.6, 24))
-    harmonics = fax.mode_family((1, 2), 4)
-    rho = fax.mass_density(1e19, 2.0)
-    f = fax.continuum(geo, harmonics, rho)
+    geo = alfvex.circular_torus(iota=jnp.linspace(0.3, 0.6, 24))
+    harmonics = alfvex.mode_family((1, 2), 4)
+    rho = alfvex.mass_density(1e19, 2.0)
+    f = alfvex.continuum(geo, harmonics, rho)
     k = (harmonics[:, 1] - harmonics[:, 0] * geo.iota[:, None]) / 5.5
     exact = jnp.sort(jnp.abs(k) * 2.7 / jnp.sqrt(MU0 * rho) / (2 * jnp.pi), axis=1)
     np.testing.assert_allclose(f, exact, rtol=1e-9)
 
 
 def test_matrices_are_hermitian_and_resolution_converged():
-    geo = fax.read_boozmn(DATA / "boozmn_ctok.nc").surfaces(slice(10, 90, 10))
-    h = fax.mode_family(2, 6)
-    K, M = fax.continuum_matrices(geo, h, 3.4e-8)
+    geo = alfvex.read_boozmn(DATA / "boozmn_ctok.nc").surfaces(slice(10, 90, 10))
+    h = alfvex.mode_family(2, 6)
+    K, M = alfvex.continuum_matrices(geo, h, 3.4e-8)
     np.testing.assert_allclose(K, jnp.conj(jnp.swapaxes(K, -1, -2)), atol=1e-12 * float(jnp.abs(K).max()))
-    np.testing.assert_allclose(fax.continuum(geo, h, 3.4e-8, 32, 32), fax.continuum(geo, h, 3.4e-8, 64, 64), rtol=1e-9)
+    np.testing.assert_allclose(alfvex.continuum(geo, h, 3.4e-8, 32, 32), alfvex.continuum(geo, h, 3.4e-8, 64, 64), rtol=1e-9)
 
 
 @functools.cache
 def _ctok_khz():
-    """FAX continuum of the packet ``boozmn_ctok.nc`` (n = 2, m = 0..12, deuterium at 1e19 m^-3), kHz."""
+    """ALFVEX continuum of the packet ``boozmn_ctok.nc`` (n = 2, m = 0..12, deuterium at 1e19 m^-3), kHz."""
     with pytest.warns(UserWarning, match="outer half surface .* is not in the file"):  # jlist = 2..100 of ns_b = 101
-        geo = fax.read_boozmn(DATA / "boozmn_ctok.nc")
-    rho = fax.mass_density(1e19, 2 * 1.00727647)  # two proton masses; STELLGAP uses 2 x 1.67e-27 kg (plasma.dat)
-    return np.asarray(geo.s), np.asarray(jax.jit(lambda g: fax.continuum(g, fax.mode_family(2, 12), rho))(geo)) / 1e3
+        geo = alfvex.read_boozmn(DATA / "boozmn_ctok.nc")
+    rho = alfvex.mass_density(1e19, 2 * 1.00727647)  # two proton masses; STELLGAP uses 2 x 1.67e-27 kg (plasma.dat)
+    return np.asarray(geo.s), np.asarray(jax.jit(lambda g: alfvex.continuum(g, alfvex.mode_family(2, 12), rho))(geo)) / 1e3
 
 
 def _stellgap_ctok_errors(name):
@@ -67,7 +67,7 @@ def test_stellgap_ctok_parity():
 
 def test_archived_stellgap_ctok_fails_at_the_edge_without_the_outer_half_surface(tmp_path):
     """The packet STELLGAP output was built from a metric whose outer surface averages the last half surface with zeros
-    (``metric_element_create_ver8.46.f``, lines 9-17): FAX differs by 5.20% at s = 0.965 and 16.45% at s = 0.975 (plan step 1.6),
+    (``metric_element_create_ver8.46.f``, lines 9-17): ALFVEX differs by 5.20% at s = 0.965 and 16.45% at s = 0.975 (plan step 1.6),
     and the two references agree inside, where the restored surface does not enter."""
     s, errors = _stellgap_ctok_errors("stellgap_ctok_continuum.npz")
     np.testing.assert_allclose(s[-2:], [0.965, 0.975])
@@ -82,34 +82,34 @@ def test_archived_stellgap_ctok_fails_at_the_edge_without_the_outer_half_surface
         ds["ns_b"].assignValue(100)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        fax.read_boozmn(complete)
+        alfvex.read_boozmn(complete)
 
 
 def test_gaps_and_gap_location():
-    center, width = fax.gaps(jnp.array([[1.0, 2.0, 5.0, 5.5], [0.0, 3.0, 3.5, 4.0]]))
+    center, width = alfvex.gaps(jnp.array([[1.0, 2.0, 5.0, 5.5], [0.0, 3.0, 3.5, 4.0]]))
     np.testing.assert_allclose(center, [3.5, 1.5])
     np.testing.assert_allclose(width, [3.0, 3.0])
-    assert fax.gap_location(1, 1, 1) == pytest.approx((2 / 3, 1 / 3))  # TAE: iota = 2n/(2m+1)
-    assert fax.gap_location(4, 1, 0, -1, 4)[0] == pytest.approx(2.0)  # MAE: iota = (2n - nfp)/(2m)
+    assert alfvex.gap_location(1, 1, 1) == pytest.approx((2 / 3, 1 / 3))  # TAE: iota = 2n/(2m+1)
+    assert alfvex.gap_location(4, 1, 0, -1, 4)[0] == pytest.approx(2.0)  # MAE: iota = (2n - nfp)/(2m)
 
 
 def test_elliptic_two_mode_gap_has_full_width_two_f0_c():
     """``circular_torus(iota=1)``, ellipticity kappa on the (0, 1)-(2, 1) crossing: the edge separation is ``2 f0 |c|``,
     ``c = (kappa^2 - 1) / (2 (kappa^2 + 1))`` the complex Fourier coefficient of ``|grad s|^2 / <|grad s|^2> - 1``, and
     ``|c|^2 (iota dm - n)^2`` of the cost is the squared full width in ``w_A`` units (``w_A = B0 / (R0 sqrt(mu0 rho))``)."""
-    base, kappa, harmonics, rho = fax.circular_torus(iota=1.0), 1.001, [[0, 1], [2, 1]], fax.mass_density(1e19, 2.0)
+    base, kappa, harmonics, rho = alfvex.circular_torus(iota=1.0), 1.001, [[0, 1], [2, 1]], alfvex.mass_density(1e19, 2.0)
     geo = replace(base, zmns=base.zmns.at[:, 1].multiply(kappa))
-    f0 = fax.continuum(base, harmonics, rho)[:, 0]  # both branches cross at f0
+    f0 = alfvex.continuum(base, harmonics, rho)[:, 0]  # both branches cross at f0
     c = (kappa**2 - 1) / (2 * (kappa**2 + 1))
-    center, width = fax.gaps(fax.continuum(geo, harmonics, rho))
+    center, width = alfvex.gaps(alfvex.continuum(geo, harmonics, rho))
     np.testing.assert_allclose(width, 2 * f0 * c, rtol=1e-6)
     np.testing.assert_allclose(center, f0, rtol=1e-6)
     f_a = 2.7 / (5.5 * jnp.sqrt(MU0 * rho)) / (2 * jnp.pi)
-    assert fax.continuum_cost(geo, (0, 0)) / 2 == pytest.approx(jnp.sum((width / f_a) ** 2), rel=1e-2)  # +-(dm, n) twice
+    assert alfvex.continuum_cost(geo, (0, 0)) / 2 == pytest.approx(jnp.sum((width / f_a) ** 2), rel=1e-2)  # +-(dm, n) twice
 
 
 def test_radial_derivative_on_irregular_grids():
-    from fax.geometry import _d_ds
+    from alfvex.geometry import _d_ds
 
     s = jnp.array([0.1, 0.2, 0.8])
     np.testing.assert_allclose(_d_ds(s**2, s), 2 * s, atol=1e-14)
@@ -142,36 +142,36 @@ def test_read_boozmn_orientation_follows_named_dimensions(tmp_path, shape):
             *((name, ("radius",), np.ones(ns + 2), "f8") for name in ("iota_b", "bvco_b", "buco_b")),
         ):
             ds.createVariable(name, kind, dims)[:] = value
-    geo = fax.read_boozmn(path)
+    geo = alfvex.read_boozmn(path)
     assert geo.bmnc.shape == shape and geo.rmnc.shape == shape
     np.testing.assert_array_equal(geo.bmnc, bmnc)
 
 
 def test_circular_torus_is_traceable_and_frequency_scales_with_B0():
-    sum_f = lambda b: fax.continuum(fax.circular_torus(B0=b), [[1.0, 1.0]], 3.4e-8).sum()  # noqa: E731
+    sum_f = lambda b: alfvex.continuum(alfvex.circular_torus(B0=b), [[1.0, 1.0]], 3.4e-8).sum()  # noqa: E731
     assert jax.grad(sum_f)(3.0) == pytest.approx(sum_f(3.0) / 3.0, rel=1e-10)  # f ~ G/R = B0
-    two = lambda b: fax.continuum(fax.circular_torus(B0=b), [[1.0, 1.0], [2.0, 1.0]], 3.4e-8).sum()  # noqa: E731
+    two = lambda b: alfvex.continuum(alfvex.circular_torus(B0=b), [[1.0, 1.0], [2.0, 1.0]], 3.4e-8).sum()  # noqa: E731
     assert jax.jit(two)(3.0) == pytest.approx(two(3.0))  # H = 1 under jit hits an XLA:CPU FFT layout bug in jax 0.11
 
 
 def test_inputs_are_validated_on_the_host():
-    geo, h, rho = fax.circular_torus(), fax.mode_family(1, 8), 3.4e-8
+    geo, h, rho = alfvex.circular_torus(), alfvex.mode_family(1, 8), 3.4e-8
     with pytest.raises(ValueError, match="aliases"):
-        fax.continuum(geo, h, rho, 8, 4)  # dm = 8 wraps onto dm = 0
-    assert np.isfinite(fax.continuum(fax.circular_torus(epsilon_B=0.1), h, rho, 17, 4)).all()
+        alfvex.continuum(geo, h, rho, 8, 4)  # dm = 8 wraps onto dm = 0
+    assert np.isfinite(alfvex.continuum(alfvex.circular_torus(epsilon_B=0.1), h, rho, 17, 4)).all()
     with pytest.raises(ValueError, match="aliases"):
-        fax.continuum(geo, [[1.0, 0.0], [1.0, 2.0]], rho, 32, 4)
+        alfvex.continuum(geo, [[1.0, 0.0], [1.0, 2.0]], rho, 32, 4)
     with pytest.raises(ValueError, match="density"):
-        fax.continuum(geo, h, 0.0, 32, 4)
+        alfvex.continuum(geo, h, 0.0, 32, 4)
     with pytest.raises(ValueError, match="increasing"):
-        fax.surface_grid(replace(geo, s=geo.s[::-1]))
+        alfvex.surface_grid(replace(geo, s=geo.s[::-1]))
     with pytest.raises(ValueError, match="G \\+ iota I"):
-        fax.continuum(replace(geo, G=0 * geo.G), h, rho, 32, 4)
+        alfvex.continuum(replace(geo, G=0 * geo.G), h, rho, 32, 4)
     with pytest.raises(ValueError, match="positive"):
-        fax.surface_grid(replace(geo, bmnc=geo.bmnc.at[:, 0].set(-1.0)))
+        alfvex.surface_grid(replace(geo, bmnc=geo.bmnc.at[:, 0].set(-1.0)))
 
 
-@pytest.mark.parametrize("solver", [fax.continuum, fax.continuum_matrices, global_matrices])
+@pytest.mark.parametrize("solver", [alfvex.continuum, alfvex.continuum_matrices, global_matrices])
 @pytest.mark.parametrize(
     ("harmonics", "density", "iota", "match"),
     [
@@ -184,13 +184,13 @@ def test_inputs_are_validated_on_the_host():
     ],
 )
 def test_bad_inputs_are_rejected(solver, harmonics, density, iota, match):
-    geo = fax.circular_torus(s=(jnp.arange(8) + 0.5) / 8, iota=iota)
+    geo = alfvex.circular_torus(s=(jnp.arange(8) + 0.5) / 8, iota=iota)
     with pytest.raises(ValueError, match=match):
         solver(geo, jnp.asarray(harmonics), density)
 
 
 def test_global_matrices_validate_density_and_surfaces():
-    geo, h = fax.circular_torus(s=(jnp.arange(8) + 0.5) / 8), fax.mode_family(1, 3)
+    geo, h = alfvex.circular_torus(s=(jnp.arange(8) + 0.5) / 8), alfvex.mode_family(1, 3)
     with pytest.raises(ValueError, match="density"):
         global_matrices(geo, h, 0.0, 16, 4)
     for s in (geo.s.at[0].set(0.0), geo.s.at[-1].set(1.0)):
@@ -202,7 +202,7 @@ def test_global_matrices_validate_density_and_surfaces():
 
 
 def test_mass_density_is_in_atomic_mass_units():
-    assert float(fax.mass_density(1e19, 2.01410178)) == pytest.approx(1e19 * 2.01410178 * 1.66053906660e-27, rel=1e-12)
+    assert float(alfvex.mass_density(1e19, 2.01410178)) == pytest.approx(1e19 * 2.01410178 * 1.66053906660e-27, rel=1e-12)
 
 
 def test_generalized_eigh_matches_explicit_inverse_and_residual():
@@ -220,20 +220,20 @@ def test_generalized_eigh_matches_explicit_inverse_and_residual():
 @pytest.fixture
 def asymmetric_torus():
     """Elongated, shifted torus with every stellarator-asymmetric harmonic switched on (small, positive Jacobian)."""
-    g = fax.circular_torus(s=jnp.linspace(0.1, 0.9, 9), iota=0.4, epsilon_B=0.05)
+    g = alfvex.circular_torus(s=jnp.linspace(0.1, 0.9, 9), iota=0.4, epsilon_B=0.05)
     z = lambda c: 0.01 * jnp.outer(jnp.linspace(0.5, 1.0, 9), jnp.array(c))  # noqa: E731
     return replace(g, rmns=z([0.0, 1.0, 0.5]), zmnc=z([0.0, 1.0, 0.5]), bmns=z([0.0, 1.0, 0.5]), gmns=z([0.0, 1.0, 0.5]) * g.G[0] / 2.7**2)
 
 
 def test_asymmetric_geometry_is_hermitian_finite_and_differentiable(asymmetric_torus):
     geo, h = asymmetric_torus, jnp.array([[0.0, 1.0], [1.0, 1.0], [2.0, 1.0], [3.0, 1.0]])
-    grid = fax.surface_grid(geo, 16, 8)
+    grid = alfvex.surface_grid(geo, 16, 8)
     assert all(jnp.isfinite(x).all() for x in jax.tree_util.tree_leaves(grid))
-    K, M = fax.continuum_matrices(geo, h, 3.4e-8, 16, 8)
+    K, M = alfvex.continuum_matrices(geo, h, 3.4e-8, 16, 8)
     for A in (K, M):
         np.testing.assert_allclose(A, jnp.conj(jnp.swapaxes(A, -1, -2)), atol=1e-14 * float(jnp.abs(A).max()))
     assert jnp.abs(K.imag).max() > 1e-6 * jnp.abs(K.real).max()  # sine harmonics make the matrices complex
-    loss = lambda g: (fax.continuum(g, h, 3.4e-8, 16, 8)[:, :3] ** 2).sum() / 1e12  # noqa: E731
+    loss = lambda g: (alfvex.continuum(g, h, 3.4e-8, 16, 8)[:, :3] ** 2).sum() / 1e12  # noqa: E731
     shifted = lambda name, direction, e: replace(geo, **{name: getattr(geo, name) + e * direction})  # noqa: E731
     grads = jax.grad(loss)(geo)
     for name in ("rmns", "zmnc", "bmns", "gmns"):
@@ -247,54 +247,54 @@ def test_booz_xform_output_dictionary_matches_the_file_reader():
     """The traceable converter reads ``gmn_b`` when ``gmnc_b`` is absent and prefers ``gmnc_b`` when both are given."""
     from netCDF4 import Dataset
 
-    ref = fax.read_boozmn(DATA / "boozmn_ctok.nc")
+    ref = alfvex.read_boozmn(DATA / "boozmn_ctok.nc")
     with Dataset(DATA / "boozmn_ctok.nc") as ds:
         jlist = np.asarray(ds["jlist"][:], dtype=int) - 1
         out = {k: np.asarray(ds[k][:]) for k in ("bmnc_b", "rmnc_b", "zmns_b", "gmn_b", "ixm_b", "ixn_b")}
         out.update({k: np.asarray(ds[k][:])[jlist] for k in ("iota_b", "bvco_b", "buco_b")})
-    geo = fax.geometry.from_booz_xform(out, ref.s, ref.nfp)
+    geo = alfvex.geometry.from_booz_xform(out, ref.s, ref.nfp)
     for name in ("s", "iota", "G", "I", "xm", "xn", "bmnc", "rmnc", "zmns", "gmnc"):
         np.testing.assert_array_equal(getattr(geo, name), getattr(ref, name))
     assert float(jnp.abs(geo.gmnc).max()) > 0 and not jnp.any(geo.bmns) and geo.nfp == ref.nfp
-    both = fax.geometry.from_booz_xform({**out, "gmnc_b": 2 * out["gmn_b"]}, ref.s, ref.nfp)
+    both = alfvex.geometry.from_booz_xform({**out, "gmnc_b": 2 * out["gmn_b"]}, ref.s, ref.nfp)
     np.testing.assert_array_equal(both.gmnc, 2 * ref.gmnc)
 
 
 # Sound-coupled continuum: pure sound branch, Winsor's GAM, the acoustic gap top (docs/theory.md section 2).
 R0, B0, P, GAMMA = 5.5, 2.7, 1e3, 5.0 / 3.0
-RHO = fax.mass_density(1e19, 2.0)
+RHO = alfvex.mass_density(1e19, 2.0)
 CS = float(jnp.sqrt(GAMMA * P / RHO))
 
 
 def torus(eps, q):
-    return fax.circular_torus(
+    return alfvex.circular_torus(
         major_radius=R0, minor_radius=eps * R0 or 0.5, B0=B0, iota=1 / q, epsilon_B=eps, s=jnp.array([0.25, 0.5, 0.75])
     )
 
 
 def test_sound_is_off_by_default_and_changes_nothing():
-    geo, h = torus(0.05, 2.0), fax.mode_family(1, 3)
-    np.testing.assert_array_equal(fax.continuum(geo, h, RHO), fax.continuum(geo, h, RHO, pressure=None))
-    assert fax.continuum(geo, h, RHO, pressure=P).shape == (3, 2 * len(h))
+    geo, h = torus(0.05, 2.0), alfvex.mode_family(1, 3)
+    np.testing.assert_array_equal(alfvex.continuum(geo, h, RHO), alfvex.continuum(geo, h, RHO, pressure=None))
+    assert alfvex.continuum(geo, h, RHO, pressure=P).shape == (3, 2 * len(h))
 
 
 @pytest.mark.parametrize("p", [P, 2e5])
 def test_pure_sound_branch_is_the_slow_wave_without_curvature(p):
     """Cheng & Chance (1986) eq. 13b with K_s = 0: w^2 = k_par^2 c_s^2 B^2/(B^2 + mu0 gamma p), the tube speed."""
     q = 2.3  # no rational surface among the harmonics
-    geo, h = torus(0.0, q), fax.mode_family((1, 2), 3, 1)
-    f = fax.continuum(geo, h, RHO, pressure=p)
+    geo, h = torus(0.0, q), alfvex.mode_family((1, 2), 3, 1)
+    f = alfvex.continuum(geo, h, RHO, pressure=p)
     cs2 = GAMMA * p / RHO
     tube = jnp.sqrt(cs2 / (1 + 4e-7 * jnp.pi * GAMMA * p / B0**2))
     sound = jnp.sort(tube * jnp.abs(h[:, 1] - h[:, 0] / q) / R0 / (2 * jnp.pi))
-    exact = jnp.concatenate([jnp.broadcast_to(sound, (3, len(h))), fax.continuum(geo, h, RHO)], 1)  # the two halves decouple
+    exact = jnp.concatenate([jnp.broadcast_to(sound, (3, len(h))), alfvex.continuum(geo, h, RHO)], 1)  # the two halves decouple
     np.testing.assert_allclose(f, jnp.sort(exact, 1), rtol=1e-9, atol=1e-6)
 
 
 @pytest.mark.parametrize("q", [1.7, 3.0])
 def test_geodesic_acoustic_mode_matches_winsor(q):
     geo = torus(0.02, q)
-    f = fax.continuum(geo, fax.mode_family(0, 4, -4), RHO, 48, 16, pressure=P) * 2 * jnp.pi
+    f = alfvex.continuum(geo, alfvex.mode_family(0, 4, -4), RHO, 48, 16, pressure=P) * 2 * jnp.pi
     gam = jnp.sqrt(2 * GAMMA * P / (RHO * R0**2) * (1 + 1 / (2 * q**2)))
     nearest = jnp.take_along_axis(f, jnp.argmin(jnp.abs(f - gam), 1)[:, None], 1)[:, 0]
     np.testing.assert_allclose(nearest, gam, rtol=1e-3)  # O(beta + eps^2): 3e-4 here
@@ -303,11 +303,11 @@ def test_geodesic_acoustic_mode_matches_winsor(q):
 
 
 def test_sound_inputs_are_validated_and_geodesic_curvature_vanishes_in_a_uniform_field():
-    geo, h = torus(0.05, 2.0), fax.mode_family(1, 2)
+    geo, h = torus(0.05, 2.0), alfvex.mode_family(1, 2)
     for bad, match in ((-1.0, "pressure"), (jnp.ones(2), "pressure")):
         with pytest.raises(ValueError, match=match):
-            fax.continuum(geo, h, RHO, pressure=bad)
+            alfvex.continuum(geo, h, RHO, pressure=bad)
     with pytest.raises(ValueError, match="gamma"):
-        fax.continuum(geo, h, RHO, pressure=P, gamma=0.0)
-    K, M = fax.continuum_matrices(torus(0.0, 2.0), h, RHO, pressure=P)
+        alfvex.continuum(geo, h, RHO, pressure=P, gamma=0.0)
+    K, M = alfvex.continuum_matrices(torus(0.0, 2.0), h, RHO, pressure=P)
     np.testing.assert_allclose(K[:, : len(h), len(h) :], 0.0, atol=1e-12 * float(jnp.abs(K).max()))

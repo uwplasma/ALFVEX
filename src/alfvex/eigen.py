@@ -24,7 +24,7 @@ spectrum has a repeated eigenvalue (``eigh`` eigenvectors are undefined there); 
 (0 for ``omega^2 <= 0``) and ``growth_rate`` is ``sqrt(-omega^2)``, both with finite gradients.
 
 Targeted solves are :func:`solvax.generalized_eigenpairs` (block-Thomas shift-invert with an opt-in dense pivoted fallback and
-implicit first-order derivatives of values and vectors); FAX adds the :class:`Status` report and rejects, with a NaN
+implicit first-order derivatives of values and vectors); ALFVEX adds the :class:`Status` report and rejects, with a NaN
 tangent, any derivative of an unconverged solve or of a selection that splits a tied set (``gap <= 0``).
 """
 
@@ -126,7 +126,7 @@ def _modes(g: Any, iota: jax.Array, iota_s: jax.Array, D: jax.Array, D_s: jax.Ar
     """``grad(f e_j) = f' X0 + f X1`` (inertia) and ``grad(u_j)`` (bending; ``u_j = c_j e_j f``, ``c_j = i (iota m - n) B / D``,
     ``D = G + iota I``, with radial derivatives ``iota_s``, ``D_s``) as covariant ``(s, theta, zeta)`` components
     ``e_j sum_p q_p(j) phi_p``. Each result is ``(q, phi)``: complex ``q`` of shape ``(2, S, H, P)`` (slot 0 the ``f'`` part,
-    slot 1 the ``f`` part) and real fields ``phi`` of shape ``(S, P, T, Z, 3)``. ``g`` is a :class:`~fax.geometry.SurfaceGrid`."""
+    slot 1 the ``f`` part) and real fields ``phi`` of shape ``(S, P, T, Z, 3)``. ``g`` is a :class:`~alfvex.geometry.SurfaceGrid`."""
     m, n = h[None, :, 0], h[None, :, 1]
     r = lambda a: a[:, None]  # noqa: E731 - per-surface value -> (S, 1)
     ax = lambda f, i: f[..., None] * jnp.eye(3)[i]  # noqa: E731 - scalar field along covariant axis i
@@ -150,7 +150,7 @@ def equilibrium_currents(geo: Geometry, g: Any) -> tuple[jax.Array, jax.Array, j
     fixes ``mu0 p'`` by solvability (its surface average) and ``B_s`` (Pfirsch-Schlueter) by
     inverting ``i (iota m + n)`` in Fourier space, skipping resonant harmonics. Then
     ``sigma = [I (d_zeta B_s - G') - G (d_theta B_s - I')] / (sqrt(g) B^2)``. ``g`` is a
-    :class:`~fax.geometry.SurfaceGrid` of ``geo``.
+    :class:`~alfvex.geometry.SurfaceGrid` of ``geo``.
     """
     r = lambda a: a[:, None, None]  # noqa: E731
     I_s, G_s = _d_ds(jnp.stack([geo.I, geo.G], 1), geo.s).T

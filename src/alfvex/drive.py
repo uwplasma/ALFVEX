@@ -2,13 +2,13 @@
 
 The growth rate is the power the particles give to a fixed mode over twice its
 energy (NOVA-K / CAS3D-K style), ``gamma = -P / (2 W)``, with ``W`` the inertia form
-``int rho |grad phi|^2 / (2 B^2) dV`` of :func:`fax.eigen.global_matrices`.
+``int rho |grad phi|^2 / (2 B^2) dV`` of :func:`alfvex.eigen.global_matrices`.
 
 Model: zero orbit width (ZOW), zero Larmor radius, passing guiding centres on the
-surfaces of a :class:`fax.Geometry`, low-beta drift ``v_d = m v^2 (1 + xi^2) / (2 Z e B^3)
+surfaces of a :class:`alfvex.Geometry`, low-beta drift ``v_d = m v^2 (1 + xi^2) / (2 Z e B^3)
 B x grad B`` with Boozer components ``(B x grad B)^i = eps^ijk B_j d_k B / sqrt(g)``,
 ``B_theta = I``, ``B_zeta = G`` (``B_s`` dropped). The mode is ``phi = sum_h phi_h(s)
-exp[i(m_h theta - n_h zeta - omega t)]`` (the convention of :mod:`fax.eigen`). A passing
+exp[i(m_h theta - n_h zeta - omega t)]`` (the convention of :mod:`alfvex.eigen`). A passing
 orbit of pitch ``lam = mu / E`` follows ``theta - iota zeta = const`` with ``dt/dzeta =
 (G + iota I) / (v |xi| B)``; the uniform angles ``vartheta = theta + iota chi``,
 ``varphi = zeta + chi`` solve ``(iota d_theta + d_zeta) chi = h / <h> - 1``,
@@ -35,7 +35,7 @@ inversion ``kappa / (kappa^2 + guard^2)``, the Gauss-Legendre ``nodes`` and the 
 distribution (``FastIons.birth_width``); gamma converges as each goes to zero (tests).
 
 Trapped and precessing particles are omitted (no bounce-averaged precession resonance).
-A peaked density drives for ``n iota psi' < 0``: ``n > 0`` in :func:`fax.circular_torus`, where ``psi' < 0``.
+A peaked density drives for ``n iota psi' < 0``: ``n > 0`` in :func:`alfvex.circular_torus`, where ``psi' < 0``.
 """
 
 from __future__ import annotations
@@ -115,7 +115,7 @@ def growth_rate(
     """Fast-ion growth rate (1/s) of a mode ``phi`` (shape ``(len(geo.s), H)``, nodal values) at ``omega`` (rad/s).
 
     ``harmonics`` is a static ``(H, 2)`` list of ``(m, n)``; ``geo.s`` lies strictly inside
-    ``(0, 1)`` as for :func:`fax.eigenmodes`. Resonances ``j = m + l``, ``|l| <= sidebands``,
+    ``(0, 1)`` as for :func:`alfvex.eigenmodes`. Resonances ``j = m + l``, ``|l| <= sidebands``,
     and ``k = n + k' nfp``, ``|k'| <= helical``, are summed. An axisymmetric case with
     ``helical = 0`` is exact with ``nzeta = 1``. ``resolved=True`` returns the resonances
     ``(j, k)`` and the growth rate of each instead of their sum. ``boundary`` and ``guard`` are the passing-boundary and

@@ -8,17 +8,17 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-import fax
-from fax.objectives import Design, _reject, classify_modes
+import alfvex
+from alfvex.objectives import Design, _reject, classify_modes
 
 DATA = Path(__file__).parent / "data"
-HARMONICS, RHO = fax.mode_family(6, 13, 9), fax.mass_density(2e19, 1.00727647)
+HARMONICS, RHO = alfvex.mode_family(6, 13, 9), alfvex.mass_density(2e19, 1.00727647)
 OPTIONS = dict(ntheta=16, nzeta=4, target_hz=6.46e4, count=4, iters=100)
 
 
 def konies(N=40):
     s = (jnp.arange(N) + 0.5) / N
-    return fax.circular_torus(s=s, major_radius=10.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1)
+    return alfvex.circular_torus(s=s, major_radius=10.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1)
 
 
 def design(**options):
@@ -27,7 +27,7 @@ def design(**options):
 
 def asymmetric(N=9):
     """Torus with every stellarator-asymmetric harmonic on, and a tangent that moves all of them and ``iota``, ``B``."""
-    g = fax.circular_torus(s=jnp.linspace(0.1, 0.9, N), iota=0.4, epsilon_B=0.05, major_radius=10.0, B0=3.0)
+    g = alfvex.circular_torus(s=jnp.linspace(0.1, 0.9, N), iota=0.4, epsilon_B=0.05, major_radius=10.0, B0=3.0)
     z = lambda c: 0.01 * jnp.outer(jnp.linspace(0.5, 1.0, N), jnp.array(c))  # noqa: E731
     geo = replace(g, rmns=z([0.0, 1.0, 0.5]), zmnc=z([0.0, 1.0, 0.5]), bmns=z([0.0, 1.0, 0.5]), gmns=z([0.0, 1.0, 0.5]) * g.G[0] / 9.0)
     tangent = jax.tree_util.tree_map(jnp.zeros_like, geo)
@@ -38,8 +38,10 @@ def asymmetric(N=9):
 
 def test_classification_separates_gap_modes_from_the_continuum_on_ctok():
     """The n = 2 CTOK TAE gap (232-396 kHz at s = 0.45) holds isolated modes; the modes that peak at s > 0.6 sit on a branch."""
-    geo = fax.read_boozmn(DATA / "boozmn_ctok.nc")
-    r = classify_modes(geo, fax.mode_family(2, 12), fax.mass_density(1e19, 2.0), nodes=48, count=12, target_hz=275e3, iters=1000, nzeta=4)
+    geo = alfvex.read_boozmn(DATA / "boozmn_ctok.nc")
+    r = classify_modes(
+        geo, alfvex.mode_family(2, 12), alfvex.mass_density(1e19, 2.0), nodes=48, count=12, target_hz=275e3, iters=1000, nzeta=4
+    )
     gap, outer = r.isolated, r.peak_s > 0.6
     assert gap.any() and outer.sum() >= 4
     assert (
@@ -51,42 +53,42 @@ def test_classification_separates_gap_modes_from_the_continuum_on_ctok():
 
 def test_uniform_field_modes_are_all_continuum_like():
     """The uniform-field spectrum fills the continuum: every mode peaks where its frequency meets a branch."""
-    geo = fax.circular_torus(s=(jnp.arange(40) + 0.5) / 40, iota=0.3 + 0.3 * (jnp.arange(40) + 0.5) / 40)
-    r = classify_modes(geo, jnp.array([[1.0, 1.0]]), fax.mass_density(1e19, 2.0), nodes=40, count=6, ntheta=8, nzeta=4)
+    geo = alfvex.circular_torus(s=(jnp.arange(40) + 0.5) / 40, iota=0.3 + 0.3 * (jnp.arange(40) + 0.5) / 40)
+    r = classify_modes(geo, jnp.array([[1.0, 1.0]]), alfvex.mass_density(1e19, 2.0), nodes=40, count=6, ntheta=8, nzeta=4)
     assert not r.isolated.any() and r.margin.max() < 0.01
     assert r.shift.max() < 0.01 and r.overlap.min() > 0.95  # refinement alone does not tell them apart at this resolution
 
 
 def test_selected_frequencies_carry_status_and_unconverged_solves_are_rejected():
     geo = konies()
-    f, status = fax.geometry_frequencies(geo, design(), 3)
-    modes = fax.eigenmodes(geo.interpolate(jnp.arange(1, 25) / 25), HARMONICS, RHO, **OPTIONS)
+    f, status = alfvex.geometry_frequencies(geo, design(), 3)
+    modes = alfvex.eigenmodes(geo.interpolate(jnp.arange(1, 25) / 25), HARMONICS, RHO, **OPTIONS)
     np.testing.assert_allclose(f, modes.frequencies_hz[:3], rtol=1e-10)
     assert status.converged and status.gap > 0 and status.residual < 1e-10
-    dense, dstatus = fax.geometry_frequencies(geo, design(target_hz=None), 3)  # lowest modes from the dense solve
+    dense, dstatus = alfvex.geometry_frequencies(geo, design(target_hz=None), 3)  # lowest modes from the dense solve
     np.testing.assert_allclose(
-        dense, fax.eigenmodes(geo.interpolate(jnp.arange(1, 25) / 25), HARMONICS, RHO, ntheta=16, nzeta=4).frequencies_hz[:3], rtol=1e-10
+        dense, alfvex.eigenmodes(geo.interpolate(jnp.arange(1, 25) / 25), HARMONICS, RHO, ntheta=16, nzeta=4).frequencies_hz[:3], rtol=1e-10
     )
     assert dstatus.converged and dstatus.gap > 0 and dstatus.iterations == 0
-    f, status = fax.geometry_frequencies(geo, design(tol=1e-30), 3)
+    f, status = alfvex.geometry_frequencies(geo, design(tol=1e-30), 3)
     assert not status.converged and jnp.isnan(f).all()
     tangent = jax.tree_util.tree_map(jnp.ones_like, geo.iota)
     assert jnp.isnan(
-        jax.jvp(lambda i: fax.geometry_frequencies(replace(geo, iota=i), design(tol=1e-30), 1)[0], (geo.iota,), (tangent,))[1]
+        jax.jvp(lambda i: alfvex.geometry_frequencies(replace(geo, iota=i), design(tol=1e-30), 1)[0], (geo.iota,), (tangent,))[1]
     ).all()
-    ok = fax.eigen.Status(*(jnp.asarray(v) for v in (0.0, 0.0, 1, True, 1.0, False)))
+    ok = alfvex.eigen.Status(*(jnp.asarray(v) for v in (0.0, 0.0, 1, True, 1.0, False)))
     assert _reject(jnp.ones(2), ok, jnp.ones(2)).tolist() == [1.0, 1.0]
     assert jnp.isnan(_reject(jnp.ones(2), ok._replace(gap=jnp.asarray(1e-12)), jnp.ones(2))).all()  # a selection that splits a tied set
-    ions = fax.FastIons(density=1e15 * (1 - jnp.arange(1, 25) / 25) ** 2, temperature_ev=150e3)
-    rates = lambda tol: fax.geometry_growth_rates(geo, design(tol=tol), ions, 2, ntheta=16, nzeta=4)  # noqa: E731
+    ions = alfvex.FastIons(density=1e15 * (1 - jnp.arange(1, 25) / 25) ** 2, temperature_ev=150e3)
+    rates = lambda tol: alfvex.geometry_growth_rates(geo, design(tol=tol), ions, 2, ntheta=16, nzeta=4)  # noqa: E731
     assert jnp.isfinite(rates(1e-10)).all() and jnp.isnan(rates(1e-30)).all()
 
 
 def test_gap_closure_is_smooth_where_the_widest_gap_changes():
     """Two gaps of width 50 -/+ x kHz trade places at x = 0: the hard widest gap has a gradient jump, the softmax one none."""
     branch = lambda x: jnp.array([0.0, 1.0e4, 6.0e4 + x, 11.0e4])  # noqa: E731 - widths 1e4, 5e4 + x, 5e4 - x
-    hard = lambda x: jnp.mean(jax.nn.softplus(-fax.gaps(branch(x))[1] / 1e4))  # noqa: E731
-    soft = lambda x: fax.gap_closure(branch(x), 1e4)  # noqa: E731
+    hard = lambda x: jnp.mean(jax.nn.softplus(-alfvex.gaps(branch(x))[1] / 1e4))  # noqa: E731
+    soft = lambda x: alfvex.gap_closure(branch(x), 1e4)  # noqa: E731
     jump = lambda f: abs(jax.grad(f)(1e-3) - jax.grad(f)(-1e-3))  # noqa: E731
     assert jump(hard) > 0.1 * abs(jax.grad(hard)(2e4))
     assert jump(soft) < 1e-6 * abs(jax.grad(soft)(2e4)) + 1e-9
@@ -100,8 +102,8 @@ def test_gap_closure_is_smooth_where_the_widest_gap_changes():
 
 def test_continuum_cost_is_continuous_across_the_helicity_cut():
     """Helicity (0, 1) of an elliptic torus: the (2, 0) harmonic enters the cost when ``2 iota`` crosses ``|0 iota - 1| = 1``."""
-    base = fax.circular_torus(s=jnp.linspace(0.2, 0.8, 7), iota=0.4)
-    cost = lambda iota, softness=0.05: fax.continuum_cost(  # noqa: E731
+    base = alfvex.circular_torus(s=jnp.linspace(0.2, 0.8, 7), iota=0.4)
+    cost = lambda iota, softness=0.05: alfvex.continuum_cost(  # noqa: E731
         replace(base, iota=iota * jnp.ones(7), zmns=base.zmns.at[:, 1].multiply(1.5)), (0, 1), 16, 8, softness
     )
     hard = cost(0.5 + 0.025, 1e-9)  # the (2, 0) term fully inside the old mask
@@ -129,7 +131,7 @@ def test_fixed_geometry_derivative_has_a_step_size_plateau(target):
     geo, tangent = asymmetric()
     harmonics = jnp.array([[0.0, 1.0], [1.0, 1.0], [2.0, 1.0], [3.0, 1.0]])
     d = Design("", (), (), harmonics, 3.4e-8, 8, dict(ntheta=16, nzeta=8, target_hz=target, count=4))
-    f = lambda g: fax.geometry_frequencies(g, d, 2)[0][1]  # noqa: E731
+    f = lambda g: alfvex.geometry_frequencies(g, d, 2)[0][1]  # noqa: E731
     value, ad = jax.jvp(f, (geo,), (tangent,))
     assert jnp.isfinite(value) and abs(ad) > 1e-3 * abs(value)
     err = np.abs(_fd_sweep(f, geo, tangent, 10.0 ** -np.arange(1, 10)) / ad - 1)
@@ -142,16 +144,16 @@ def test_fixed_geometry_derivative_has_a_step_size_plateau(target):
 def _tae_case():
     N, R0, B0, n_i, amu = 32, 10.0, 3.0, 2e19, 1.00727647
     s = (jnp.arange(N) + 0.5) / N
-    geo = fax.circular_torus(s=s, major_radius=R0, minor_radius=1.0, B0=B0, iota=0.5 + 0.35 * s, epsilon_B=0.15)
-    return geo, fax.mode_family(1, 4, 0), fax.mass_density(n_i, amu), (n_i, amu), R0, B0
+    geo = alfvex.circular_torus(s=s, major_radius=R0, minor_radius=1.0, B0=B0, iota=0.5 + 0.35 * s, epsilon_B=0.15)
+    return geo, alfvex.mode_family(1, 4, 0), alfvex.mass_density(n_i, amu), (n_i, amu), R0, B0
 
 
 def test_summary_tae_gap_and_mode(tmp_path):
     """The (1,1)-(2,1) TAE gap of a circular torus opens at the cylindrical crossing with the cylindrical frequency, over a
     radial range around it, and the gap mode inside it stays clear of the continuum over its support."""
     geo, h, rho, ions, R0, B0 = _tae_case()
-    out = fax.summary(geo, h, rho, ions=ions, count=3, ntheta=16, nzeta=4)
-    iota_c, w_hat = fax.gap_location(1, 1, 1)
+    out = alfvex.summary(geo, h, rho, ions=ions, count=3, ntheta=16, nzeta=4)
+    iota_c, w_hat = alfvex.gap_location(1, 1, 1)
     f_c = w_hat * B0 / np.sqrt(4e-7 * np.pi * float(rho)) / (2 * np.pi * R0) / 1e3
     assert abs(out["alfven_khz"] / (f_c / w_hat) - 1) < 0.01 and not out["sound"]
     gap = next(g for g in out["gaps"] if sorted(g["harmonics"]) == [[1, 1], [2, 1]])
@@ -165,38 +167,38 @@ def test_summary_tae_gap_and_mode(tmp_path):
     assert mode["support"][0] <= mode["peak_s"] <= mode["support"][1] and mode["structure"].shape == (32, 5)
     assert np.isrealobj(mode["structure"]) and mode["cross_section"]["phi"].shape == mode["cross_section"]["R"].shape
     assert (out["density_m3"], out["ion_mass_amu"], out["density_kg_m3"]) == (*ions, float(rho))
-    png = fax.plot_summary(out, tmp_path / "summary.png")
+    png = alfvex.plot_summary(out, tmp_path / "summary.png")
     assert png.stat().st_size > 5000
 
 
 def test_mode_families_split_uncoupled_harmonics():
     """Different n never couple in a tokamak; in a stellarator only n mod nfp is conserved."""
-    geo = fax.circular_torus(epsilon_B=0.2, nfp=3)
-    h = fax.mode_family((-1, 0, 1, 2, 3), 2, 0)
-    assert [np.unique(np.asarray(h)[r, 1]).tolist() for r in fax.mode_families(geo, h)] == [[-1], [0], [1], [2], [3]]
+    geo = alfvex.circular_torus(epsilon_B=0.2, nfp=3)
+    h = alfvex.mode_family((-1, 0, 1, 2, 3), 2, 0)
+    assert [np.unique(np.asarray(h)[r, 1]).tolist() for r in alfvex.mode_families(geo, h)] == [[-1], [0], [1], [2], [3]]
     stell = replace(geo, xn=geo.xn.at[2].set(3.0))  # a helical harmonic of the boundary shift
-    assert [np.unique(np.asarray(h)[r, 1]).tolist() for r in fax.mode_families(stell, h)] == [[0, 3], [1], [-1, 2]]
+    assert [np.unique(np.asarray(h)[r, 1]).tolist() for r in alfvex.mode_families(stell, h)] == [[0, 3], [1], [-1, 2]]
 
 
 def test_alfven_harmonics_follow_the_sign_of_iota_and_conjugate_families_agree():
     """Resonant branches need n of the sign of iota (k_par ~ n - m iota); in a stellarator every family N = 0 .. nfp - 1
     enters with m >= 0, and the conjugate harmonics (-m, -n) of a family give exactly its continuum."""
-    tok = fax.circular_torus(iota=0.6, epsilon_B=0.2)
-    assert set(fax.alfven_harmonics(tok, 4)[:, 1]) == {1, 2}
-    assert set(fax.alfven_harmonics(replace(tok, iota=-tok.iota), 4)[:, 1]) == {-1, -2}
-    geo = fax.circular_torus(iota=-0.7 - 0.2 * jnp.linspace(0, 1, 24), epsilon_B=0.2, nfp=3)
+    tok = alfvex.circular_torus(iota=0.6, epsilon_B=0.2)
+    assert set(alfvex.alfven_harmonics(tok, 4)[:, 1]) == {1, 2}
+    assert set(alfvex.alfven_harmonics(replace(tok, iota=-tok.iota), 4)[:, 1]) == {-1, -2}
+    geo = alfvex.circular_torus(iota=-0.7 - 0.2 * jnp.linspace(0, 1, 24), epsilon_B=0.2, nfp=3)
     geo = replace(geo, xn=geo.xn.at[2].set(3.0))  # a helical harmonic of the boundary shift
-    h = fax.alfven_harmonics(geo, 6)
+    h = alfvex.alfven_harmonics(geo, 6)
     assert sorted({int(n) % 3 for n in h[:, 1]}) == [0, 1, 2] and h[:, 1].min() < -6 and not (h == 0).all(1).any()
     one = h[np.mod(h[:, 1], 3) == 1]
-    rho = fax.mass_density(1e19, 2.0)
-    f1, f2 = (np.asarray(fax.continuum(geo, x, rho, ntheta=32, nzeta=64)) for x in (one, -one))
+    rho = alfvex.mass_density(1e19, 2.0)
+    f1, f2 = (np.asarray(alfvex.continuum(geo, x, rho, ntheta=32, nzeta=64)) for x in (one, -one))
     np.testing.assert_allclose(f1, f2, rtol=1e-9, atol=1e-6 * f1.max())
 
 
 def test_gap_names_follow_spong_table_one():
     """TAE, EAE and NAE for dm = 1, 2, >= 3 at dn = 0; MAE for dm = 0; HAE with both; BAE with a sound branch."""
-    from fax.objectives import _gap_type
+    from alfvex.objectives import _gap_type
 
     assert [_gap_type(dm, dn) for dm, dn in ((1, 0), (2, 0), (3, 0), (0, 1), (2, 1))] == ["TAE", "EAE", "NAE", "MAE", "HAE"]
     assert _gap_type(1, 0, sound=True) == "BAE"
@@ -208,10 +210,10 @@ def test_summary_rejections_and_sound(tmp_path, monkeypatch):
     with pressure the sound branches open BAE gaps that are reported but never searched for a shear-Alfven mode."""
     geo, h, rho, ions, *_ = _tae_case()
     opts = dict(ntheta=16, nzeta=4, count=1)
-    out = fax.summary(geo, h, rho, window=(1e6, 2e6), **opts)
+    out = alfvex.summary(geo, h, rho, window=(1e6, 2e6), **opts)
     assert out["gaps"] == [] and out["mode"] is None and out["mode_reason"] == "no gap in the window"
-    assert fax.plot_summary(out, tmp_path / "none.png").exists()
-    solve = fax.objectives.eigenmodes
+    assert alfvex.plot_summary(out, tmp_path / "none.png").exists()
+    solve = alfvex.objectives.eigenmodes
 
     def patched(scale=1.0, shape=None):
         def run(*a, **k):
@@ -223,7 +225,7 @@ def test_summary_rejections_and_sound(tmp_path, monkeypatch):
     def bump(center, width, floor=0.0):
         return lambda m: jnp.ones_like(m.structures) * (floor + jnp.exp(-(((m.s - center) / width) ** 2)))[None, :, None]
 
-    sheared = fax.circular_torus(s=geo.s, major_radius=10.0, B0=3.0, iota=0.3 + 1.2 * geo.s, epsilon_B=0.15)  # local gaps
+    sheared = alfvex.circular_torus(s=geo.s, major_radius=10.0, B0=3.0, iota=0.3 + 1.2 * geo.s, epsilon_B=0.15)  # local gaps
     for g, kw, why in (
         (geo, dict(scale=3.0), "outside the band"),
         (geo, dict(shape=lambda m: jnp.zeros_like(m.structures).at[:, 16].set(1.0)), "fewer than three"),
@@ -233,13 +235,13 @@ def test_summary_rejections_and_sound(tmp_path, monkeypatch):
         (sheared, dict(shape=bump(0.3, 0.15, floor=1.0)), "crossing"),  # peaked in the gap, tails everywhere
         (sheared, dict(shape=bump(0.85, 0.08)), "away"),
     ):
-        monkeypatch.setattr(fax.objectives, "eigenmodes", patched(**kw))
-        out = fax.summary(g, h, rho, **opts)
+        monkeypatch.setattr(alfvex.objectives, "eigenmodes", patched(**kw))
+        out = alfvex.summary(g, h, rho, **opts)
         assert out["gaps"] and out["mode"] is None and why in out["mode_reason"]
-    assert fax.plot_summary(out, tmp_path / "nomode.png").exists()
-    monkeypatch.setattr(fax.objectives, "eigenmodes", solve)
-    h2 = fax.mode_family(1, 4, -4)
-    out = fax.summary(geo, h2, rho, pressure=jnp.full(32, 3e5), ions=(ions[0] * jnp.ones(32), ions[1]), **{**opts, "ntheta": 32})
+    assert alfvex.plot_summary(out, tmp_path / "nomode.png").exists()
+    monkeypatch.setattr(alfvex.objectives, "eigenmodes", solve)
+    h2 = alfvex.mode_family(1, 4, -4)
+    out = alfvex.summary(geo, h2, rho, pressure=jnp.full(32, 3e5), ions=(ions[0] * jnp.ones(32), ions[1]), **{**opts, "ntheta": 32})
     assert out["sound"] and any(g["type"] == "BAE" for g in out["gaps"])
     assert out["mode"] is None or out["gaps"][out["mode"]["gap"]]["type"] != "BAE"
-    assert fax.plot_summary(out, tmp_path / "sound.png").exists()
+    assert alfvex.plot_summary(out, tmp_path / "sound.png").exists()

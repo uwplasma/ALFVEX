@@ -11,7 +11,7 @@
 <text x="75" y="56" font-weight="bold">Boundary</text><text x="75" y="76">VMEC Fourier modes</text>
 <text x="240" y="56" font-weight="bold">Equilibrium</text><text x="240" y="76">VMEX</text>
 <text x="405" y="56" font-weight="bold">Boozer spectrum</text><text x="405" y="76">B, ι, G, I, metric</text>
-<text x="627" y="30" font-weight="bold" fill="#0f5c8c">FAX</text>
+<text x="627" y="30" font-weight="bold" fill="#0f5c8c">ALFVEX</text>
 <text x="627" y="61">continuum and gaps</text><text x="627" y="101">global eigenmodes (SOLVAX)</text><text x="627" y="141">fast-ion drive, damping</text>
 <text x="322" y="194" font-weight="bold" fill="#8a4a12">Objective</text><text x="322" y="213">gap width, mode frequency, growth rate</text>
 </g>

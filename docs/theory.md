@@ -1,6 +1,6 @@
 # Theory and numerics
 
-This page derives every equation FAX solves, in the order the code applies
+This page derives every equation ALFVEX solves, in the order the code applies
 them, and names the function that implements each one. Sections 1 to 3 set up the geometry and the
 local continuum, section 4 builds the global operator, sections 5 and 6 solve it and differentiate the result,
 section 7 connects it to vmex, and sections 8 to 10 add the fast-ion drive and the optimization objectives.
@@ -15,7 +15,7 @@ ions only (section 8). {doc}`api` maps each equation to its function and test an
 This section fixes the coordinates, the field representation and the sign conventions that every later
 formula uses. The metric tensor built here enters both the continuum (section 2) and the global operator (section 4).
 
-FAX works on flux surfaces labelled by the normalized toroidal flux
+ALFVEX works on flux surfaces labelled by the normalized toroidal flux
 $s = \Phi_t/\Phi_\mathrm{edge} \in (0, 1)$, with Boozer angles $(\theta, \zeta)$.
 With $\psi = \Phi_t/2\pi$ and $\psi' = d\psi/ds = \Phi_\mathrm{edge}/2\pi$ (VMEC's
 `PHIEDGE`$/2\pi$) the field is
@@ -33,7 +33,7 @@ $$
 \mathbf B\cdot\nabla = \frac{B^2}{G + \iota I}\left(\partial_\zeta + \iota\,\partial_\theta\right).
 $$ (bdotgrad)
 
-A {class}`fax.Geometry` stores, on each surface, the Boozer harmonics of
+A {class}`alfvex.Geometry` stores, on each surface, the Boozer harmonics of
 $|B|$ (`bmnc`, `bmns`), of $R$, $Z$ and of $p = \phi - \zeta$ (the cylindrical
 angle offset), of the Jacobian (`gmnc`, `gmns`), and the profiles $\iota$,
 $G$ (`bvco`) and $I$ (`buco`). Every harmonic is
@@ -48,17 +48,17 @@ One set of conventions governs the code, the tests, the exports and this page.
 | Item | Convention |
 |---|---|
 | Radial label | $s = \Phi_t/\Phi_\mathrm{edge}$, toroidal flux with its sign removed; finite-element nodes lie strictly in $(0, 1)$, with the axis and edge added as end nodes |
-| Flux factor | $\psi = \Phi_t/2\pi$, $\psi' = \Phi_\mathrm{edge}/2\pi$ (Wb/rad). {func}`fax.geometry.jacobian_check` returns $\psi'$ from the embedding |
+| Flux factor | $\psi = \Phi_t/2\pi$, $\psi' = \Phi_\mathrm{edge}/2\pi$ (Wb/rad). {func}`alfvex.geometry.jacobian_check` returns $\psi'$ from the embedding |
 | Field components | $B_\zeta = G$ (poloidal current, `bvco_b`), $B_\theta = I$ (toroidal current, `buco_b`), both in T m; $G + \iota I > 0$ for the standard orientation, so $B^\zeta = B\cdot\nabla\zeta = B^2/(G + \iota I) > 0$ and $B^\theta = \iota B^\zeta$. AE3D's `jpol` is $G$ and its `jtor` is $-I$ |
 | Handedness | $(s,\theta,\zeta)$ is left-handed against $(R,\phi,Z)$ for VMEC and `booz_xform` input: the embedding $\sqrt g = \mathbf r_s\cdot\mathbf r_\theta\times\mathbf r_\zeta < 0$. Volumes use $\lvert\sqrt g\rvert$; triple products $\mathbf b\cdot(\nabla a\times\nabla c)$ carry $\operatorname{sign}\sqrt g$ |
 | Angles | $\theta$, $\zeta \in [0, 2\pi)$; $\zeta$ spans the full torus and the cylindrical angle is $\phi = \zeta + p(s,\theta,\zeta)$ |
-| Toroidal number | full-torus $n$ (`ixn_b`, a multiple of $N_{fp}$), never $n/N_{fp}$; families are $n_0 + kN_{fp}$ ({func}`fax.mode_family`) |
+| Toroidal number | full-torus $n$ (`ixn_b`, a multiple of $N_{fp}$), never $n/N_{fp}$; families are $n_0 + kN_{fp}$ ({func}`alfvex.mode_family`) |
 | Phase | $\phi \propto e^{i(m\theta - n\zeta - \omega t)}$, so $\mathbf B\cdot\nabla\to i k_\parallel B$ with $k_\parallel = (\iota m - n)B/(G + \iota I)$; $\omega > 0$ and $(m, n)\to(-m, -n)$ is the complex conjugate. The sign matters for the drive ($Q_h$, section 8), not for the Hermitian operators $F$, $G$ |
-| Units | SI. $\omega$ in rad/s and $\lambda = \omega^2$ in rad²/s² inside the solvers; `frequencies_hz` is $\omega/2\pi$; AE3D prints kHz. $\rho$ is the mass density in kg/m³ ({func}`fax.mass_density`, which takes the ion mass in atomic mass units; a proton is 1.00727647), $\sigma$ in 1/m, pressure in Pa, $\mu_0 p'$ in 1/m² |
+| Units | SI. $\omega$ in rad/s and $\lambda = \omega^2$ in rad²/s² inside the solvers; `frequencies_hz` is $\omega/2\pi$; AE3D prints kHz. $\rho$ is the mass density in kg/m³ ({func}`alfvex.mass_density`, which takes the ion mass in atomic mass units; a proton is 1.00727647), $\sigma$ in 1/m, pressure in Pa, $\mu_0 p'$ in 1/m² |
 | Angle averages | $\langle a\rangle$ is the mean over the grid; the $4\pi^2$ and the common $\psi'$ cancel between $F$ and $G$ |
 | Eigenvectors | $F y = \omega^2 G y$ with $y^\dagger G y = 1$; $y_{kj}$ is the amplitude of harmonic $j$ at node $k$ (potential in V, up to a free complex phase) |
 
-{func}`fax.surface_grid` samples these on a uniform $(\theta,\zeta)$ grid
+{func}`alfvex.surface_grid` samples these on a uniform $(\theta,\zeta)$ grid
 covering the whole torus. Angle derivatives are exact (term by term);
 radial derivatives of the harmonics use three-point Lagrange weights on the
 (possibly nonuniform) surfaces, second order including the first and last surface. The position
@@ -79,11 +79,11 @@ appear below: the continuum uses the Boozer one stored in the file
 Boozer spectrum.
 
 **Radial labels.** `boozmn` files store half-mesh rows `j = jlist - 1`, so
-{func}`fax.read_boozmn` sets $s = (j_\mathrm{list} - 1.5)/(n_s - 1)$.
-{meth}`fax.Geometry.full_mesh` averages neighbouring half-mesh surfaces onto
+{func}`alfvex.read_boozmn` sets $s = (j_\mathrm{list} - 1.5)/(n_s - 1)$.
+{meth}`alfvex.Geometry.full_mesh` averages neighbouring half-mesh surfaces onto
 the full mesh, as STELLGAP and AE3D do.
 
-**Analytic torus.** {func}`fax.circular_torus` is a concentric circular
+**Analytic torus.** {func}`alfvex.circular_torus` is a concentric circular
 tokamak to first order in $\varepsilon = \epsilon_B\sqrt s$:
 $|B| = B_0(1 - \varepsilon\cos\theta)$, $G = B_0R_0$, $I = 0$,
 $\sqrt g_B = G/B^2 \approx (G/B_0^2)(1 + 2\varepsilon\cos\theta)$, and circles
@@ -127,13 +127,13 @@ $$ (continuum-galerkin)
 
 This is the STELLGAP weighting: the metric factor $|\nabla s|^2/B^2$ and the
 Jacobian enter both matrices, and $K$ carries $B^2 k_\parallel^2/\mu_0$
-(Spong et al. 2003). {func}`fax.continuum_matrices` evaluates the averages on
+(Spong et al. 2003). {func}`alfvex.continuum_matrices` evaluates the averages on
 the uniform grid (default 32 × 32) with one real FFT per surface: the helper `angle_mean` returns
 $\langle f\,e^{i(\Delta m\,\theta - \Delta n\,\zeta)}\rangle$ for every pair of harmonics as the Fourier coefficient of $f$ at
 $(-\Delta m, \Delta n)$, instead of building an $H\times H\times N_\theta\times N_\zeta$ tensor. This is exact for band-limited
 integrands (a test checks 32 × 32 against 64 × 64 to 1e-9) and needs $N_\theta > 2\max|\Delta m|$ and $N_\zeta > 2\max|\Delta n|$, since a coarser
 grid aliases $\Delta m$ with $\Delta m - N_\theta$; the function raises `ValueError` when it does not. It also requires a positive density and
-$G + \iota I \ne 0$. Both matrices are then symmetrized. {func}`fax.continuum` solves each surface with a Cholesky
+$G + \iota I \ne 0$. Both matrices are then symmetrized. {func}`alfvex.continuum` solves each surface with a Cholesky
 reduction, $L = \mathrm{chol}(M)$, $L^{-1}KL^{-\dagger}y = \omega^2y$, and
 returns $f = \sqrt{\max(\omega^2,0)}/2\pi$ sorted on each surface.
 
@@ -142,12 +142,12 @@ $\omega = |n - m\iota|\,v_A/R_0$, $v_A = B_0/\sqrt{\mu_0\rho}$, exactly.
 
 **Mode families.** In a stellarator with $N_{fp}$ periods, $n$ couples only to
 $n + kN_{fp}$, so a family is a list `n = [n0, n0 + Nfp, n0 - Nfp, ...]` in
-{func}`fax.mode_family`. Paul et al. (2025) normalize by
+{func}`alfvex.mode_family`. Paul et al. (2025) normalize by
 $\omega_A = \langle B^2\rangle/((G + \iota I)\sqrt{\mu_0\rho})$.
 
 ### Sound coupling (opt-in)
 
-With `pressure` given, {func}`fax.continuum` adds the acoustic branch and its coupling to the surface displacement through the
+With `pressure` given, {func}`alfvex.continuum` adds the acoustic branch and its coupling to the surface displacement through the
 geodesic curvature. The coupled continuum equations are Cheng & Chance (1986, Phys. Fluids 29, 3695), as printed with $\mu_0 = 1$ in
 Bertram, Blackwell & Hole (arXiv:1202.3204, eqs. 9 and 10; the form CONTI solves). Cheng & Chance's own eqs. 13 and 15 and Könies & Eremin (2010) eqs. 6 and 7 agree with them. The
 result reproduces Winsor's closed form (Tests). With
@@ -185,9 +185,9 @@ $$ (sound-pencil)
 
 with $\gamma_B p = \gamma p/(1+\mu_0\gamma p/B^2)$, $J = |\sqrt g_B|$, $\hat\kappa = \kappa_s/2$, $K_A$ and $M_A$ the matrices of {eq}`continuum-galerkin`, and $\psi'$ from
 $\langle|\sqrt g|B^2\rangle/(G+\iota I)$ of the embedding. The mass $M$ stays positive definite, so the Cholesky solver of
-{func}`fax.continuum` is unchanged. For $n = 0$ include $\pm m$ ({func}`fax.mode_family` with `m_min < 0`): $\kappa_s\propto\sin\theta$
+{func}`alfvex.continuum` is unchanged. For $n = 0$ include $\pm m$ ({func}`alfvex.mode_family` with `m_min < 0`): $\kappa_s\propto\sin\theta$
 couples $E_0$ to both $c_{\pm1}$. `pressure` (Pa, scalar or one value per surface) and `gamma` (default 5/3) are new keywords of
-{func}`fax.continuum` and {func}`fax.continuum_matrices`; with `pressure=None` nothing changes.
+{func}`alfvex.continuum` and {func}`alfvex.continuum_matrices`; with `pressure=None` nothing changes.
 
 **Limits** (tests `tests/test_continuum.py`).
 
@@ -226,8 +226,8 @@ To first order the gap is centred on the crossing frequency with full width
 $2\omega_0|\epsilon_{\Delta m,\Delta n}|$, where $\epsilon$ is the
 complex Fourier coefficient of the relative coupling coefficient
 (half its cosine amplitude) (Paul et al. 2025,
-eqs. 4.5 and 4.8; Kolesnichenko et al. 2001, eq. 38). {func}`fax.gap_location`
-returns $(\iota, \omega R/v_A)$ of {eq}`gap-location`; {func}`fax.gaps` returns
+eqs. 4.5 and 4.8; Kolesnichenko et al. 2001, eq. 38). {func}`alfvex.gap_location`
+returns $(\iota, \omega R/v_A)$ of {eq}`gap-location`; {func}`alfvex.gaps` returns
 the centre and width of the widest gap between adjacent sorted branches on
 each surface (any family, any gap type).
 
@@ -298,11 +298,11 @@ $k_\parallel/k_\perp$ ordering of Kruger, Hegna & Callen 1998, used by AE3D) the
 terms are $O(\delta^2)$ relative to $k_\perp^4|\phi|^2$: the bending $|\nabla u|^2$, the kink
 term, the inertia and the pressure term (at the ballooning ordering $\mu_0p'\kappa\sim B^2k_\parallel^2$).
 Next come the $\boldsymbol\kappa$ terms ($O(\delta^3)$), then $\sigma^2|u|^2$, $\kappa^2|u|^2$, the parallel part of $\nabla u$ and the
-compressional energy ($O(\delta^4)$). FAX keeps the first group and drops the others, with the
+compressional energy ($O(\delta^4)$). ALFVEX keeps the first group and drops the others, with the
 sound and fast-wave coupling.
 
 **Direct and $\nabla\sigma$ forms.** AE3D's paper (eq. 4, written with $\nabla\zeta$ for $\mathbf b$) has the current term
-$-\int u\,\mathbf b\cdot(\nabla\tilde\phi^*\times\nabla\sigma)\,dV$; FAX assembles the direct form
+$-\int u\,\mathbf b\cdot(\nabla\tilde\phi^*\times\nabla\sigma)\,dV$; ALFVEX assembles the direct form
 $K = \int\sigma\,\mathbf b\cdot(\nabla\tilde\phi^*\times\nabla u)\,dV$ (the source of AE3D version 31 carries
 $J_\parallel/B$ itself, with symmetrized derivative terms, not $\nabla\sigma$). They are not equal. Integrating by parts,
 
@@ -335,12 +335,12 @@ in {eq}`energy-full` cancels at $p' = 0$. The bending term gains $-\int\boldsymb
 
 **Verdict.** At the retained order $O(\delta^2)$ the direct form is the energy-principle term, and it agrees with the
 $\nabla\sigma$ form; the two differ at $O(\delta^3)$, where the $\boldsymbol\kappa$ corrections of the bending term enter too. Adding
-only one of them would be inconsistent, so FAX keeps the direct form and no correction. On the CTOK potential of
+only one of them would be inconsistent, so ALFVEX keeps the direct form and no correction. On the CTOK potential of
 `test_finite_beta_terms_match_real_space_quadrature` ($n = 2$, $m = 3, 4$; real-space quadrature) the bending energy is 8.34,
 $K = -1.89$, the $\nabla\sigma$ form $-1.83$, the omitted term $-0.061$, the $\boldsymbol\kappa$ correction of the bending term $+0.006$
 and $\int\sigma^2|u|^2$ $+0.004$: the next order moves the energy by about 1% of the bending energy.
 
-FAX assembles the Hermitian part of $K$ and $P$ (the energy principle's real part); it does not copy
+ALFVEX assembles the Hermitian part of $K$ and $P$ (the energy principle's real part); it does not copy
 AE3D's matrix elements. With $\mathbf B = B_s\nabla s + I\nabla\theta + G\nabla\zeta$,
 $\mathbf b\cdot(\nabla a\times\nabla c) = \mathbf B_{\rm cov}\cdot(\partial a\times\partial c)/(B\sqrt g)$
 on covariant components, so both terms are tensor contractions like the
@@ -365,8 +365,8 @@ fixes $\mu_0p'$ by solvability (its surface average) and $B_s$ (the
 Pfirsch–Schlüter part) by dividing by $i(\iota m + n)$ in Fourier space,
 skipping resonant harmonics. Then
 $\sigma = [I(\partial_\zeta B_s - G') - G(\partial_\theta B_s - I')]/(\sqrt g B^2)$.
-Both vanish for a vacuum field ($G$, $I$ constant). {func}`fax.eigen.force_balance_residual` compares $B_s$ with
-the embedding's $\mathbf B\cdot\mathbf r_s$ and {func}`fax.geometry.jacobian_check` the embedding Jacobian with the Boozer identity. {func}`fax.circular_torus`
+Both vanish for a vacuum field ($G$, $I$ constant). {func}`alfvex.eigen.force_balance_residual` compares $B_s$ with
+the embedding's $\mathbf B\cdot\mathbf r_s$ and {func}`alfvex.geometry.jacobian_check` the embedding Jacobian with the Boozer identity. {func}`alfvex.circular_torus`
 has $I = 0$ unless `current=True` ($I = \iota s a^2B_0/R_0$) or a `pressure`
 polynomial is given, which also lowers $G$ so that
 $G' + \iota I' = -\mu_0p'R_0/B_0$.
@@ -461,7 +461,7 @@ $$ (global-problem)
 
 with $F$ (bending) and $G$ (inertia) Hermitian and block tridiagonal: $N$
 diagonal blocks $E_{RR}^{(k)} + E_{LL}^{(k+1)}$ and $N - 1$ off-diagonal
-blocks $E_{LR}$ ({func}`fax.global_matrices`, which returns the two
+blocks $E_{LR}$ ({func}`alfvex.global_matrices`, which returns the two
 `Blocks`). The function checks that the density is positive, that every surface lies strictly inside $(0, 1)$ and that no $(m, n)$ harmonic is listed twice, which would make the mass matrix singular. The angle averages carry no $4\pi^2$, which cancels in
 {eq}`global-problem`.
 
@@ -487,10 +487,10 @@ Frequencies of interest sit in the interior of the spectrum, where a plain Lancz
 nearest eigenvalues into the dominant ones, and the block-tridiagonal structure makes each inversion cost $O(NH^3)$.
 
 The modes of interest lie in the interior of the spectrum, near a target
-$\sigma = (2\pi f_\mathrm{target})^2$. {func}`fax.eigenmodes` with
+$\sigma = (2\pi f_\mathrm{target})^2$. {func}`alfvex.eigenmodes` with
 `target_hz` hands the Hermitian block-tridiagonal pencil to
 {func}`solvax.generalized_eigenpairs` (SOLVAX owns the numerics;
-`fax.eigen.targeted_eigenpairs` is the thin wrapper):
+`alfvex.eigen.targeted_eigenpairs` is the thin wrapper):
 
 1. Factor $A = F - \sigma G$ by block LU (the Thomas algorithm with
    $H\times H$ blocks), at cost $O(NH^3)$ instead of $O((NH)^3)$. A probe solve
@@ -511,7 +511,7 @@ $\sigma = (2\pi f_\mathrm{target})^2$. {func}`fax.eigenmodes` with
 :width: 85%
 ```
 
-{class}`fax.eigen.Status` reports the worst residual, the $G$-orthogonality, the
+{class}`alfvex.eigen.Status` reports the worst residual, the $G$-orthogonality, the
 iterations, `converged` and the selection `gap` (distance to the target of the
 nearest excluded eigenvalue minus that of the farthest selected one; 0 means the
 selection splits a tied set). Without a target, `eigenmodes` assembles the dense
@@ -535,13 +535,13 @@ $$ (hellmann-feynman)
 The derivative is a `custom_jvp`, so none passes through the iteration or the
 dense `eigh`:
 
-- `fax.eigen.targeted_eigenvalues` (used by {func}`fax.frequency_hz` with a
+- `alfvex.eigen.targeted_eigenvalues` (used by {func}`alfvex.frequency_hz` with a
   target) applies {eq}`hellmann-feynman` to the SOLVAX pairs. SOLVAX also
   differentiates the eigenvectors (a bordered solve, first order, phase-gauge
-  tangent). FAX multiplies every such tangent by NaN unless the solve
+  tangent). ALFVEX multiplies every such tangent by NaN unless the solve
   `converged` and `gap > 0`, in forward and reverse mode, so an unconverged
   or tie-splitting solve is rejected rather than silently used;
-- {func}`fax.eigenvalue_mean` applies it to dense eigenvalues
+- {func}`alfvex.eigenvalue_mean` applies it to dense eigenvalues
   `start <= i < stop` and returns the mean,
   $\bar\lambda = \frac1k\sum_{i}\lambda_i$, whose derivative
   $\frac1k\sum_i y_i^\dagger(\delta F - \lambda_i\delta G)y_i$ is the trace of
@@ -550,7 +550,7 @@ dense `eigh`:
   eigenvalues have kinks and undefined eigenvectors), as long as the cluster
   is separated from the rest of the spectrum.
 
-{func}`fax.frequency_hz` returns $\sqrt{\bar\lambda}/2\pi$: the frequency of
+{func}`alfvex.frequency_hz` returns $\sqrt{\bar\lambda}/2\pi$: the frequency of
 the mean $\omega^2$ of the selected eigenvalues (for one eigenvalue, its
 frequency). Derivatives of $F$ and $G$ themselves (with respect to geometry,
 $\iota$, density) are ordinary JAX derivatives of the assembly.
@@ -561,7 +561,7 @@ $\iota$, density) are ordinary JAX derivatives of the assembly.
 This section follows the chain from the plasma boundary to a frequency. The equilibrium solve is differentiated implicitly and the
 Boozer geometry comes from one traced vmex call, so a gradient costs one forward solve and one adjoint.
 
-{func}`fax.prepare_design` and {func}`fax.design_geometry` chain
+{func}`alfvex.prepare_design` and {func}`alfvex.design_geometry` chain
 
 $$
 \text{boundary offsets } p \;\to\; x^*(p) \;\to\; \text{Boozer harmonics} \;\to\; (F, G) \;\to\; \omega^2 .
@@ -580,9 +580,9 @@ $$
 - **Boozer transform.** `vmex.core.omnigenity.boozer_spectrum_state(..., geometry=True)` (vmex 0.13 or
   later) traces `booz_xform_jax` on every half-mesh row $j \ge 1$,
   $s = (j - 1/2)/(n_s - 1)$, and returns the Boozer harmonics of $|B|$, $R$, $Z$, $p$ and the Jacobian together with $\iota$, $G$ and $I$ in
-  one call; {func}`fax.geometry.from_booz_xform` converts it. The Jacobian and the cylindrical-angle offset no longer need a
+  one call; {func}`alfvex.geometry.from_booz_xform` converts it. The Jacobian and the cylindrical-angle offset no longer need a
   separate reconstruction from the $j = 1$ row.
-- **Radial grid.** {meth}`fax.geometry.Geometry.interpolate` maps that geometry,
+- **Radial grid.** {meth}`alfvex.geometry.Geometry.interpolate` maps that geometry,
   linearly in $s$ and extrapolated to $s = 0, 1$ (harmonics with $m > 0$ follow
   $(s/s_0)^{m/2}$ below the first surface, the regular behaviour $r^m$ with $r \sim \sqrt s$; the figure below compares it with the straight line), onto `nodes` uniform FE
   nodes $k/(\text{nodes} + 1)$. The radial domain is always $[0, 1]$, and the
@@ -592,10 +592,10 @@ $$
 :width: 85%
 ```
 
-- **Spectrum.** {func}`fax.geometry_frequencies` returns the lowest
+- **Spectrum.** {func}`alfvex.geometry_frequencies` returns the lowest
   frequencies (dense) or those nearest `target_hz` (shift-invert). Both carry
   the {eq}`hellmann-feynman` JVP, so a smooth objective
-  ({func}`fax.window_risk`, {func}`fax.soft_max`) of {func}`fax.design_frequencies`
+  ({func}`alfvex.window_risk`, {func}`alfvex.soft_max`) of {func}`alfvex.design_frequencies`
   is differentiable from the boundary offsets.
 - **Gauge.** VMEC's released $m = 1$ constraint combination is an angle gauge.
   The adjoint holds it fixed, while a re-solve lets it drift along its own
@@ -607,7 +607,7 @@ $$
   and the remainders for `zs01` and `zs11` fall to 3e-7 and 1.2e-6
   ({doc}`validation`, Gradients).
 
-`jax.grad` of any scalar of {func}`fax.design_frequencies` therefore costs one
+`jax.grad` of any scalar of {func}`alfvex.design_frequencies` therefore costs one
 forward solve plus one adjoint equilibrium solve.
 
 ## 8. Perturbative fast-ion drive
@@ -623,14 +623,14 @@ $$
 W = \int\frac{\rho\,|\nabla\phi|^2}{2B^2}\,dV = \frac{2\pi^2}{\mu_0}\,y^\dagger G\,y ,
 $$ (gamma-power)
 
-with $G$ the inertia matrix of {func}`fax.global_matrices` (angle-averaged, so
+with $G$ the inertia matrix of {func}`alfvex.global_matrices` (angle-averaged, so
 $\int dV = 4\pi^2\int ds\,\langle|\sqrt g|\,\cdot\rangle$) and $y$ the nodal
-values of the mode. {func}`fax.growth_rate` evaluates $P$ on the surfaces of a
-{class}`fax.Geometry`, for zero orbit width (ZOW), zero Larmor radius and
+values of the mode. {func}`alfvex.growth_rate` evaluates $P$ on the surfaces of a
+{class}`alfvex.Geometry`, for zero orbit width (ZOW), zero Larmor radius and
 passing guiding centres, so tokamaks and stellarators share one code path.
 
 **Mode and drift.** $\phi = \sum_h\phi_h(s)e^{i(m_h\theta - n_h\zeta - \omega t)}$,
-the convention of {mod}`fax.eigen`. At low $\beta$ the curvature plus
+the convention of {mod}`alfvex.eigen`. At low $\beta$ the curvature plus
 $\nabla B$ drift is
 $\mathbf v_d = \frac{m v^2(1 + \xi^2)}{2ZeB^3}\,\mathbf B\times\nabla B$, with
 $\xi = v_\parallel/v$. With the Boozer covariant components $B_\theta = I$,
@@ -769,7 +769,7 @@ $$ (gamma-zow)
 $\hat\omega_\zeta = \omega_\zeta/v$ ($Q_{jk}F$ with $F$ the distribution times the density). Numerics: Gauss–Legendre (`nodes = 32`) in
 $\lambda$ up to $(1 - \texttt{boundary})/B_\max$ (the exact sample maximum, so duplicated
 toroidal samples change nothing), the
-`ntheta` × `nzeta` Boozer grid of {func}`fax.surface_grid`, central
+`ntheta` × `nzeta` Boozer grid of {func}`alfvex.surface_grid`, central
 differences in $s$, the trapezoidal rule in $s$ with $\phi = 0$ at the ends.
 There is no artificial broadening, so $\gamma$ is smooth in the geometry, the
 mode, $\omega$ and the distribution. In an axisymmetric geometry with
@@ -793,7 +793,7 @@ $10^{-3}$ of $\tfrac12$ over the whole mode the error against `guard = 1e-6` is 
 `guard` $10^{-3}$ (2e-3 at $10^{-4}$): the drive of a mode sitting on a low-order rational of a 3-D equilibrium is
 sensitive to this regularization at the percent level, and `guard` should be refined there.
 
-**Distributions.** {class}`fax.FastIons` is isotropic: a Maxwellian
+**Distributions.** {class}`alfvex.FastIons` is isotropic: a Maxwellian
 ($F \propto e^{-E/T}$, so $\partial_EF = -F/T$) or a slowing-down
 $F \propto 1/(v^3 + v_c^3)$ below the birth speed $v_b$, with the birth edge
 smoothed by $\tfrac12\operatorname{erfc}((v - v_b)/0.02v_b)$ so it stays
@@ -804,9 +804,9 @@ done with 24-point Gauss–Hermite.
 Any other `kind` raises `ValueError`.
 The density and the Maxwellian temperature may be profiles on $s$, differentiated at fixed
 energy. An outward-decreasing density drives for $n\,\iota\,\psi' < 0$: $n > 0$ in
-{func}`fax.circular_torus`, where $\psi' < 0$. $\partial_EF < 0$ damps.
+{func}`alfvex.circular_torus`, where $\psi' < 0$. $\partial_EF < 0$ damps.
 
-**Landau damping.** {func}`fax.ion_landau_damping` is the same integral for
+**Landau damping.** {func}`alfvex.ion_landau_damping` is the same integral for
 a flat thermal Maxwellian of the bulk ions, with the sign flipped so that a
 positive number damps (Fu & Van Dam 1989; Betti & Freidberg 1992). Continuum
 damping and electron Landau damping are not computed; subtract them as an
@@ -830,17 +830,17 @@ Eigenvalues and gaps are not smooth (crossings, `max`), so the objectives are:
 
 | Function | Definition |
 |---|---|
-| {func}`fax.window_risk` | $\tfrac12\,\mathrm{mean}_k\,\sigma_k^2$, $\sigma_k = \mathrm{sig}\big(\frac{f_k - f_\mathrm{lo}}{\Delta}\big)\,\mathrm{sig}\big(\frac{f_\mathrm{hi} - f_k}{\Delta}\big)$: a soft count of modes inside a frequency window |
-| {func}`fax.soft_max` | $\beta^{-1}\log\sum_k e^{\beta x_k}$ (log-sum-exp), e.g. of growth rates |
-| {func}`fax.gap_closure` | $\mathrm{mean}_s\,\mathrm{softplus}(-w_s/\Delta)$ with $w_s$ the widest gap on surface $s$: grows as gaps close |
+| {func}`alfvex.window_risk` | $\tfrac12\,\mathrm{mean}_k\,\sigma_k^2$, $\sigma_k = \mathrm{sig}\big(\frac{f_k - f_\mathrm{lo}}{\Delta}\big)\,\mathrm{sig}\big(\frac{f_\mathrm{hi} - f_k}{\Delta}\big)$: a soft count of modes inside a frequency window |
+| {func}`alfvex.soft_max` | $\beta^{-1}\log\sum_k e^{\beta x_k}$ (log-sum-exp), e.g. of growth rates |
+| {func}`alfvex.gap_closure` | $\mathrm{mean}_s\,\mathrm{softplus}(-w_s/\Delta)$ with $w_s$ the widest gap on surface $s$: grows as gaps close |
 
-{func}`fax.drive_risk` is the stability target
+{func}`alfvex.drive_risk` is the stability target
 $\mathrm{softplus}(\mathrm{LSE}(\gamma_k/\gamma_s) - \gamma_\mathrm{th}/\gamma_s)$ (scale
 $\gamma_s$ = `scale`, default 10³ s⁻¹) of the growth rates that
-{func}`fax.geometry_growth_rates` returns for the modes nearest `target_hz`
+{func}`alfvex.geometry_growth_rates` returns for the modes nearest `target_hz`
 (shift-invert eigenvectors, differentiated implicitly by SOLVAX, then
-{func}`fax.growth_rate`). Cluster means
-({func}`fax.eigenvalue_mean`, `start:stop` in {func}`fax.frequency_hz`)
+{func}`alfvex.growth_rate`). Cluster means
+({func}`alfvex.eigenvalue_mean`, `start:stop` in {func}`alfvex.frequency_hz`)
 keep objectives smooth through crossings inside the cluster.
 
 (continuum-objective)=
@@ -859,8 +859,8 @@ $$
 $$
 
 in Boozer angles, with $\langle\cdot\rangle$ the angle average and $n$ the full
-toroidal number ($N_P\,\delta n$ in the paper). {func}`fax.compression_harmonics`
-takes $|\nabla s|^2$ from {func}`fax.surface_grid` and returns $\epsilon_{\delta m,n}$
+toroidal number ($N_P\,\delta n$ in the paper). {func}`alfvex.compression_harmonics`
+takes $|\nabla s|^2$ from {func}`alfvex.surface_grid` and returns $\epsilon_{\delta m,n}$
 from one 2-D FFT per surface. The harmonic $(\delta m, n)$ opens a gap centred at
 $\omega^{(0)}/\omega_A = |\iota\,\delta m - n|/2$ of full (edge to edge) width
 $2\omega^{(0)}|\epsilon_{\delta m,n}|$ (eqs. 4.5, 4.16; the conjugate $(-\delta m, -n)$ makes the real amplitude $2|\epsilon|$). Gaps above the
@@ -872,7 +872,7 @@ f_\mathrm{cont} = \sum_s \sum_{|\iota\delta m - n| > |\iota M - N N_P|}
                   |\epsilon_{\delta m,n}|^2\,(\iota\,\delta m - n)^2,
 $$
 
-{func}`fax.continuum_cost`, with helicity $(M, N)$: $(1, 0)$ for QA and
+{func}`alfvex.continuum_cost`, with helicity $(M, N)$: $(1, 0)$ for QA and
 $(1, \pm1)$ for QH (the sign follows the Boozer $|B|$ spectrum: LP-QH with
 $\iota < 0$ has $|B| \sim \cos(\theta + 4\zeta)$, i.e. $(1, -1)$). Each term is
 the square of a full gap width, which grows with the gap frequency, so wide
@@ -880,7 +880,7 @@ high-frequency gaps dominate. The sum runs over both $\pm(\delta m, n)$. Paul's 
 adds or removes a whole term $|\epsilon|^2k^2$ when $\iota$ moves a harmonic across
 $|k| = |\iota M - N N_P|$ (LP-QA, helicity $(1, 0)$, $N_P = 2$, at $\iota = 0.42$:
 $(\delta m, n) = (4, 2)$ at $\iota = 0.4$, $(3, 2)$ at $\iota = 0.5$), so the cost jumps there.
-{func}`fax.continuum_cost` uses the $C^1$ smoothstep
+{func}`alfvex.continuum_cost` uses the $C^1$ smoothstep
 
 $$
 f_\mathrm{cont} = \sum_s \sum_{\delta m,\,n} m(t)\,|\epsilon_{\delta m,n}|^2 k^2,\qquad
@@ -900,15 +900,15 @@ $$
 
 takes $A$ and $f_{QS}$ from vmex (`implicit.aspect_ratio`,
 `QuasisymmetryRatioResidual.total_state`) on the same implicit state:
-{func}`fax.design_state` returns `(state, runtime)` and
-{func}`fax.state_geometry` the Boozer geometry, so one adjoint covers every
-term. For the global spectrum, {func}`fax.window_risk` of the frequencies of
-{func}`fax.geometry_frequencies` moves targeted modes out of a frequency window
+{func}`alfvex.design_state` returns `(state, runtime)` and
+{func}`alfvex.state_geometry` the Boozer geometry, so one adjoint covers every
+term. For the global spectrum, {func}`alfvex.window_risk` of the frequencies of
+{func}`alfvex.geometry_frequencies` moves targeted modes out of a frequency window
 instead (section 9).
 
 ### Smooth widest gap
 
-{func}`fax.gap_closure` (section 9) replaces the `argmax` over the gaps of a surface by a
+{func}`alfvex.gap_closure` (section 9) replaces the `argmax` over the gaps of a surface by a
 softmax-weighted mean. With $w_k$ the widths of the adjacent sorted branches and
 $\Delta$ = `scale_hz` (default $10^4$ Hz),
 
@@ -925,14 +925,14 @@ selection switch: the sorted branches still cross at a degeneracy, so the gradie
 
 A frequency window acts on whatever modes lie in it, and a continuum-like mode is not a property of the
 geometry that survives refinement: it is a discrete sample of a branch at the radius where the branch
-meets its frequency. {func}`fax.classify_modes` therefore decides, for each selected mode, from three
+meets its frequency. {func}`alfvex.classify_modes` therefore decides, for each selected mode, from three
 independent tests on a refinement $N \to 2N + 1$ of the radial grid (nested nodes, $L^2$-prolonged):
 
 1. **Refinement.** The relative frequency shift to the best-matching refined mode and their nodal $L^2$ overlap.
    (The $G$ overlap is dominated by the singular $\phi'$ of a resonant tail and is not used.)
 2. **Gap membership.** At the radius $s_\mathrm{peak}$ of the largest $|\phi|^2$, the distance
    $\min(f - f_\mathrm{lo}, f_\mathrm{hi} - f)/f$ to the adjacent branches of the local continuum
-   ({func}`fax.continuum`). A continuum-like mode peaks where its frequency meets a branch, so the margin is one cell of
+   ({func}`alfvex.continuum`). A continuum-like mode peaks where its frequency meets a branch, so the margin is one cell of
    $\mathrm{d}f/\mathrm{d}s$ at most; a gap mode peaks inside a gap.
 3. **Localization.** The growth of the derivative-jump participation count $(\sum_i J_i)^2/\sum_i J_i^2$,
    $J_i = \sum_h|\Delta\phi_{i,h}|^2$, under the refinement: about 1 for a mode pinned to a fixed number of cells (the
@@ -943,7 +943,7 @@ A mode is isolated when both solves converged, the shift is below `shift_tol` (1
 `margin_tol` (5%). Only the margin separates the classes on the cases below; the refinement test guards against unconverged or
 unresolved modes (a continuum mode converges in $L^2$ trivially, with shift below 1% and overlap above 0.95).
 
-{func}`fax.geometry_frequencies`, {func}`fax.design_frequencies` and {func}`fax.geometry_growth_rates` are
+{func}`alfvex.geometry_frequencies`, {func}`alfvex.design_frequencies` and {func}`alfvex.geometry_growth_rates` are
 first order in the geometry (rule 5 of the plan): they return the solver `Status` and are NaN, values and derivatives, unless the solve
 converged and its selection does not split a tied set ($\mathrm{gap} > 10^{-8}\max|\omega^2|$). The classification is a separate, non-differentiable
 check that the selected modes are the ones the objective is meant to move.

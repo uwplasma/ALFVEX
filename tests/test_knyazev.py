@@ -37,12 +37,12 @@ def test_stellgap_continuum_parity(fx):
 
 
 def test_ae3d_gap_band_in_the_sine_basis(fx):
-    """FAX in AE3D's sine basis at 24 harmonics: positive operator, archived global mode, band count and containment."""
+    """ALFVEX in AE3D's sine basis at 24 harmonics: positive operator, archived global mode, band count and containment."""
     r = kq.run(fx, 49, 24, 40, 24)
     c = kq.compare(fx, r)
     assert r.khz.min() >= 0 and np.isfinite(r.khz).all() and np.allclose(r.F, r.F.conj().T, atol=1e-6 * np.abs(r.F).max())
-    assert abs(c["rq"][c["global"]] / kq.GLOBAL_KHZ - 1) < 2e-2  # the archived mode's FAX energy: +0.9% here, -1.1% at 64 harmonics
-    assert 10 <= len(c["band"]) <= 26  # AE3D has 20; FAX 12-14, 22, 21 at 24, 40, 64 harmonics
+    assert abs(c["rq"][c["global"]] / kq.GLOBAL_KHZ - 1) < 2e-2  # the archived mode's ALFVEX energy: +0.9% here, -1.1% at 64 harmonics
+    assert 10 <= len(c["band"]) <= 26  # AE3D has 20; ALFVEX 12-14, 22, 21 at 24, 40, 64 harmonics
     assert c["contained"].mean() > 0.15  # the band is shared only in part: 0.22, 0.49, 0.41
 
 

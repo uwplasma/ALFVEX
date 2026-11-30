@@ -1,4 +1,4 @@
-"""FAX: differentiable shear-Alfven continua and eigenmodes for stellarators in JAX."""
+"""ALFVEX: differentiable shear-Alfven continua and eigenmodes for stellarators in JAX."""
 
 import jax
 

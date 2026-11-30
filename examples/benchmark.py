@@ -1,11 +1,11 @@
-"""Equal-accuracy timings of the FAX eigensolvers on one assembled pencil ``F y = lam G y``.
+"""Equal-accuracy timings of the ALFVEX eigensolvers on one assembled pencil ``F y = lam G y``.
 
 Run on a quiet machine (each job waits up to ``WAIT_MAX`` seconds for a 1-minute load below ``LOAD_MAX``; the loads are reported).
 The fast path times CTOK and the Koenies torus at N = 200 (a few minutes); RESEARCH adds N = 400, the Knyazev QA fixture and the
 scaling sweeps. Methods:
 
-* ``targeted``: ``fax.eigenmodes(target_hz, count)``, SOLVAX shift-invert on the block-tridiagonal pencil;
-* ``dense-jax``: ``fax.eigenmodes()``, FAX's jitted dense generalized solve of all modes (Cholesky + ``eigh``);
+* ``targeted``: ``alfvex.eigenmodes(target_hz, count)``, SOLVAX shift-invert on the block-tridiagonal pencil;
+* ``dense-jax``: ``alfvex.eigenmodes()``, ALFVEX's jitted dense generalized solve of all modes (Cholesky + ``eigh``);
 * ``dense-scipy``: ``scipy.linalg.eigh(F, G)`` of all modes, the reference.
 
 Each (case, method) runs in a fresh spawned process, so ``cold`` (compile + first call) and the peak RSS (above the
@@ -63,8 +63,8 @@ import scipy  # noqa: E402
 import scipy.linalg  # noqa: E402
 import solvax  # noqa: E402
 
-import fax  # noqa: E402
-from fax.eigen import band, dense, global_matrices  # noqa: E402
+import alfvex  # noqa: E402
+from alfvex.eigen import band, dense, global_matrices  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -72,12 +72,12 @@ ROOT = Path(__file__).resolve().parents[1]
 def build(kind, N, H):
     """``(geometry, harmonics, density, target Hz, grid)`` of a case."""
     if kind == "ctok":
-        geo = fax.read_boozmn(ROOT / "tests" / "data" / "boozmn_ctok.nc").full_mesh()
-        return geo, fax.mode_family(2, 12), fax.mass_density(1e19, 2 * 1.00727647), 384e3, dict(ntheta=32, nzeta=4)
+        geo = alfvex.read_boozmn(ROOT / "tests" / "data" / "boozmn_ctok.nc").full_mesh()
+        return geo, alfvex.mode_family(2, 12), alfvex.mass_density(1e19, 2 * 1.00727647), 384e3, dict(ntheta=32, nzeta=4)
     if kind == "koenies":  # Koenies et al. (2018) ITPA TAE, n = 6, q = 1.71 + 0.16 r^2; m = 5 .. 4 + H on a grid that resolves them
         s = (jnp.arange(N) + 0.5) / N
-        geo = fax.circular_torus(s=s, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1)
-        return geo, fax.mode_family(6, 4 + H, 5), fax.mass_density(2e19, 1.00727647), 6.46e4, dict(ntheta=32 * -(-H // 12), nzeta=4)
+        geo = alfvex.circular_torus(s=s, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1)
+        return geo, alfvex.mode_family(6, 4 + H, 5), alfvex.mass_density(2e19, 1.00727647), 6.46e4, dict(ntheta=32 * -(-H // 12), nzeta=4)
     sys.path.insert(0, str(ROOT / "tests"))
     import knyazev_ref as kr
 
@@ -129,8 +129,8 @@ def work(job):
     pick = lambda w: np.sort(np.argsort(np.abs(np.asarray(w) - w0))[:count])  # noqa: E731 - the modes nearest the target
     asm = jax.jit(lambda g: tuple(dense(b) for b in global_matrices(g, h, rho, **grid)))
     fwd = {
-        "targeted": lambda: jax.jit(lambda g: fax.eigenmodes(g, h, rho, **opts)),
-        "dense-jax": lambda: jax.jit(lambda g: fax.eigenmodes(g, h, rho, **opts)),
+        "targeted": lambda: jax.jit(lambda g: alfvex.eigenmodes(g, h, rho, **opts)),
+        "dense-jax": lambda: jax.jit(lambda g: alfvex.eigenmodes(g, h, rho, **opts)),
         "dense-scipy": lambda: lambda g: scipy.linalg.eigh(*map(np.asarray, asm(g))),
     }[method]()
     r, cold, warm, reps, threads = timed(fwd, geo)
@@ -141,7 +141,7 @@ def work(job):
         idx = slice(None) if method == "targeted" else pick(r.omega2)
         lam, y = r.omega2[idx], r.structures[idx]
         start = int(idx[0]) if method == "dense-jax" else 0  # the nearest modes are contiguous in the sorted spectrum
-        grad = jax.jit(jax.grad(lambda g: fax.frequency_hz(g, h, rho, start, start + count, **opts), allow_int=True))
+        grad = jax.jit(jax.grad(lambda g: alfvex.frequency_hz(g, h, rho, start, start + count, **opts), allow_int=True))
         gr, out["gcold"], out["gwarm"], *_ = timed(grad, geo)
         out["gmem"] = rss() - base
         out["grad"] = np.concatenate([np.ravel(a) for a in jax.tree_util.tree_leaves(gr) if a.dtype.kind == "f"])
@@ -149,7 +149,7 @@ def work(job):
     F, G = global_matrices(geo, h, rho, **grid)
     out["lam"], out["eta"] = np.asarray(lam), eta(F, G, jnp.asarray(lam), jnp.asarray(y))
     if method == "targeted":
-        solve = jax.jit(lambda F, G: fax.eigen.targeted_eigenpairs(F, G, w0, count, ITERS)[0])
+        solve = jax.jit(lambda F, G: alfvex.eigen.targeted_eigenpairs(F, G, w0, count, ITERS)[0])
         fac = jax.jit(lambda F, G: solvax.block_thomas_factor(*(f - w0 * g for f, g in zip(band(F), band(G), strict=True))))
         out["factor"] = timed(fac, F, G)[2]  # one factorization of F - sigma G: O(N H^3) work, O(N H^2) storage
         out["fmb"] = sum(a.nbytes for a in jax.tree_util.tree_leaves(fac(F, G))) / 1e6
@@ -198,7 +198,7 @@ def run(case, method):
 
 
 print(
-    f"fax {fax.__version__}, solvax {solvax.__version__}, jax {jax.__version__}, jaxlib {jaxlib.__version__}, "
+    f"alfvex {alfvex.__version__}, solvax {solvax.__version__}, jax {jax.__version__}, jaxlib {jaxlib.__version__}, "
     f"numpy {np.__version__}, scipy {scipy.__version__}; python {platform.python_version()}, {platform.machine()} {platform.system()}"
 )
 print(f"{jax.devices()[0].device_kind} ({jax.default_backend()}), {os.cpu_count()} cores, {THREADS} BLAS thread(s), float64, TOL {TOL:g}")

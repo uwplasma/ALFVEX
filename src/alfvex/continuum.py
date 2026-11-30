@@ -50,7 +50,7 @@ def mode_family(n: int | tuple[int, ...], m_max: int, m_min: int = 0) -> jax.Arr
 
 
 def check_modes(geo: Geometry, h: jax.Array, density: Any) -> None:
-    """Host checks shared by :func:`continuum_matrices` and :func:`fax.eigen.global_matrices`."""
+    """Host checks shared by :func:`continuum_matrices` and :func:`alfvex.eigen.global_matrices`."""
     d = jnp.asarray(density)
     check(h.ndim == 2 and h.shape[0] > 0 and h.shape[1] == 2, "harmonics must be a non-empty list of (m, n) pairs")
     check(h == jnp.round(h), "harmonics must be integers")

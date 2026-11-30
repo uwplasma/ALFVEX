@@ -1,4 +1,4 @@
-"""TOML cases, the :func:`run` driver, and the ``fax`` command line.
+"""TOML cases, the :func:`run` driver, and the ``alfvex`` command line.
 
 A case file has four tables; every key is optional and takes the default shown (``path`` is required for files)::
 
@@ -128,30 +128,30 @@ def run(case: str | Path | dict[str, Any], *, save: bool = True) -> dict[str, An
 
 
 def enable_cache(path: str | Path | None = None) -> str:
-    """Persist JAX compilations on disk (``~/.cache/fax/jax`` by default) so a later process skips them; returns the directory.
+    """Persist JAX compilations on disk (``~/.cache/alfvex/jax`` by default) so a later process skips them; returns the directory.
 
     A cache directory the user already set (``jax_compilation_cache_dir`` or ``JAX_COMPILATION_CACHE_DIR``) is kept unless ``path``
-    is given. Not called at import: ``fax run`` and the examples call it.
+    is given. Not called at import: ``alfvex run`` and the examples call it.
     """
     current = jax.config.jax_compilation_cache_dir
     if path is None and current:
         return str(current)
-    folder = str(Path(path or "~/.cache/fax/jax").expanduser())
+    folder = str(Path(path or "~/.cache/alfvex/jax").expanduser())
     jax.config.update("jax_compilation_cache_dir", folder)
     jax.config.update("jax_persistent_cache_min_compile_time_secs", 0)  # the many small op-by-op compiles dominate
     return folder
 
 
 def main(argv: list[str] | None = None) -> int:
-    """``fax run case.toml [--plot]`` and ``fax plot outputs/case``."""
-    parser = argparse.ArgumentParser(prog="fax", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    """``alfvex run case.toml [--plot]`` and ``alfvex plot outputs/case``."""
+    parser = argparse.ArgumentParser(prog="alfvex", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--traceback", action="store_true", help="show the Python traceback of an input error")
     sub = parser.add_subparsers(dest="command", required=True)
     run_parser = sub.add_parser("run", help="run a TOML case", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     run_parser.add_argument("case")
     run_parser.add_argument("--traceback", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     run_parser.add_argument("--plot", action="store_true", help="also write figures")
-    run_parser.add_argument("--cache", nargs="?", metavar="DIR", help="persist JAX compilations in DIR (default ~/.cache/fax/jax, on)")
+    run_parser.add_argument("--cache", nargs="?", metavar="DIR", help="persist JAX compilations in DIR (default ~/.cache/alfvex/jax, on)")
     run_parser.add_argument("--no-cache", action="store_true", help="do not persist JAX compilations")
     sub.add_parser("plot", help="plot a results folder").add_argument("folder")
     args = parser.parse_args(argv)
@@ -160,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, OSError) as error:  # bad TOML, key, type, value or grid; missing file
         if args.traceback:
             raise
-        parser.exit(2, f"fax: error: {error} (--traceback shows where)\n")
+        parser.exit(2, f"alfvex: error: {error} (--traceback shows where)\n")
 
 
 def _main(args: argparse.Namespace) -> int:
