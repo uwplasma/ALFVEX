@@ -221,5 +221,5 @@ set to the downloaded zip, first rebuilds the fixture with the reader in `tests/
 :end-at: OUTPUT =
 ```
 
-The continuum agrees with STELLGAP (3.0e-3 mean). The AE3D global mode (30.31 kHz) is not a ALFVEX eigenmode (best overlap 0.18; its energy
+The continuum agrees with STELLGAP (3.0e-3 mean). The AE3D global mode (30.31 kHz) is not an ALFVEX eigenmode (best overlap 0.18; its energy
 in ALFVEX's operator is 5.1% below its AE3D eigenvalue); the cause is unresolved. `benchmark.py` is described in {doc}`validation`.

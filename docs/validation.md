@@ -407,7 +407,7 @@ mode converges only when all of its harmonics are kept (+0.9% to -5.1%).
 
 **Verdict.** What agrees: the continuum (0.3%, gap edges 1-3%), the count (18-22 against 20), frequency range
 (28.4-34.9 against 28.6-33.2 kHz) and localization of the gap band at AE3D's resolution. What does not: the archived global
-mode is not a ALFVEX eigenmode. At matched settings its energy in ALFVEX's operator is 5.1% below its AE3D eigenvalue, and it is
+mode is not an ALFVEX eigenmode. At matched settings its energy in ALFVEX's operator is 5.1% below its AE3D eigenvalue, and it is
 spread over many ALFVEX modes (27.6-30.7 kHz, largest overlap 0.18 at 27.61 kHz). PR #9 recorded the same from a separate
 assembly: ALFVEX with physical shear indices 27.57 kHz, and a reconstruction of AE3D's public formulas 30.30 kHz (diagnostic
 numbers, not rerun here; its operator is not in this repository). The 27.6 kHz mode is therefore reproducible, but it is
