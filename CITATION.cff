@@ -13,7 +13,7 @@ abstract: >-
 repository-code: "https://github.com/uwplasma/fax"
 url: "https://fax.readthedocs.io"
 license: MIT
-version: 1.2.0
+version: 1.2.1
 keywords:
   - Alfvén eigenmodes
   - fast ions
@@ -21,4 +21,4 @@ keywords:
   - stellarator
   - automatic differentiation
   - plasma physics
-date-released: 2026-11-18
+date-released: 2026-11-30
