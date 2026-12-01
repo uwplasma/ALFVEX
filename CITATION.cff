@@ -10,7 +10,7 @@ authors:
 abstract: >-
   Differentiable JAX code for the shear-Alfvén continuum, AE3D-form global eigenmodes and the perturbative passing
   fast-ion drive in Boozer geometry, usable inside VMEX boundary optimization.
-repository-code: "https://github.com/uwplasma/alfvex"
+repository-code: "https://github.com/uwplasma/ALFVEX"
 url: "https://alfvex.readthedocs.io"
 license: MIT
 version: 2.0.0
