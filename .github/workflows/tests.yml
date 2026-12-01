@@ -129,7 +129,6 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: false
-          cache-local-path: ${{ runner.temp }}/uv-cache
       - run: |
           uv venv "$RUNNER_TEMP/venv"
           uv pip install --python "$RUNNER_TEMP/venv/bin/python" -e ".[test]" "jax[cuda12]"

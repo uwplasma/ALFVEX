@@ -37,6 +37,6 @@ def pytest_collection_modifyitems(items):
 
 @pytest.fixture(autouse=True, scope="module")
 def _clear_jax_caches():
-    """Drop the compiled executables of each module after it runs: the xdist workers otherwise keep every one."""
+    """Clear JAX's process-wide compilation caches after each module: a worker otherwise keeps every executable."""
     yield
     jax.clear_caches()
