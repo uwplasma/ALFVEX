@@ -112,7 +112,7 @@ caveat.
 
 ### Drive against CAS3D-K
 
-The drive of the ITPA test case, evaluated with the circular-model Boozer form, is 4.29, 16.39, 32.72 and 64.48 $\times10^3$
+The drive of the ITPA test case, evaluated with the circular-model Boozer form, is 4.29, 16.39, 32.72 and 64.50 $\times10^3$
 s$^{-1}$ at 100, 200, 300 and 400 keV, and the test pins them to 1e-3. Against the CAS3D-K zero-orbit-width curve of Könies et
 al. (2018) the passing-only drive is a factor of 0.58 to 0.60 from 82 to 191 keV. The ratio is unexplained: the content of
 the published curve is not fully stated, and the candidates are listed on the validation page. We do not count it as a

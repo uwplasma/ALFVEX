@@ -1,12 +1,15 @@
 """Figures of the ALFVEX documentation. Run ``python docs/make_figures.py`` from the repository root.
 
-It writes the ``physics_*``, ``theory_*`` and ``compare_*`` PNGs in ``docs/_static``, quantized to a small palette. The
-physics figures are computed with ALFVEX; the comparison figures plot numbers quoted in ``docs/validation.md``.
+It writes the ``physics_*``, ``theory_*`` and ``compare_*`` PNGs in ``docs/_static``, quantized to a small palette, and the
+``readme_*`` WebP images of README.md. The physics and README figures are computed with ALFVEX from the fixtures in
+``tests/data``; the comparison figures plot numbers quoted in ``docs/validation.md``.
 """
 
 import io
+import sys
 from pathlib import Path
 
+import jax
 import jax.numpy as jnp
 import matplotlib
 
@@ -18,18 +21,24 @@ from PIL import Image
 
 import alfvex
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+import knyazev_ref  # noqa: E402
+
 OUT = Path(__file__).parent / "_static"
+DATA = ROOT / "tests" / "data"
 BLUE, ORANGE, GREEN, PURPLE, GREY, RED, DARK = "#0f5c8c", "#d98b1f", "#2a9d6f", "#a0508f", "#8a8a8a", "#d55e00", "#555555"
 plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False, "axes.linewidth": 0.8, "figure.dpi": 120})
 
 
-def save(fig, name, colors=64):
-    """Write ``fig`` as a palette PNG in ``docs/_static``."""
+def save(fig, name, colors=64, dpi=120):
+    """Write ``fig`` in ``docs/_static``: a palette PNG, or a lossless palette WebP if ``name`` ends in ``.webp``."""
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=120, bbox_inches="tight", facecolor="white")
+    fig.savefig(buf, format="png", dpi=dpi, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     buf.seek(0)
-    Image.open(buf).convert("RGB").quantize(colors=colors, method=Image.Quantize.MEDIANCUT).save(OUT / name, optimize=True)
+    image = Image.open(buf).convert("RGB").quantize(colors=colors, method=Image.Quantize.MEDIANCUT)
+    image.save(OUT / name, **({"lossless": True, "method": 6} if name.endswith(".webp") else {"optimize": True}))
     print(name, (OUT / name).stat().st_size // 1024, "KB")
 
 
@@ -228,7 +237,7 @@ def fig_ritz():
 # (label, relative difference, gate or None, status). Sources: validation.md Summary table and the
 # sections Continuum, Global operator, Independent 3-D reference; the last two are open items.
 AGREEMENT = [
-    ("STELLGAP, CTOK continuum (mean)", 6.3e-3, 7e-3, "matched"),
+    ("STELLGAP, CTOK continuum (mean)", 4.2e-3, 5e-3, "matched"),
     ("STELLGAP, precise-QA continuum (mean)", 3.0e-3, 4e-3, "matched"),
     ("AE3D, six CTOK global modes (worst)", 1.4e-2, 1.5e-2, "matched"),
     ("CAS3D, Könies TAE, no pressure (4.061 vs 4.01)", 4.061 / 4.01 - 1, None, "matched"),
@@ -300,6 +309,125 @@ def scaling():
     save(fig, "compare_scaling.png")
 
 
+# README figures: 8.3 in wide at 200 dpi, shown at 830 px.
+KONIES = dict(major_radius=10.0, minor_radius=1.0, B0=3.0, epsilon_B=0.1)  # q = 1.71 + 0.16 s, hydrogen at 2e19 m^-3, n = 6
+CTOK_RHO = alfvex.mass_density(1e19, 2 * 1.00727647)  # deuterium, as in tests/test_continuum.py
+
+
+def readme_tae():
+    """The quick start of README.md: alfvex.summary and alfvex.plot_summary on the Koenies et al. (2018) torus."""
+    s = (jnp.arange(200) + 0.5) / 200
+    geo = alfvex.circular_torus(s=s, iota=1 / (1.71 + 0.16 * s), **KONIES)
+    rho = alfvex.mass_density(2e19, 1.00727647)
+    out = alfvex.summary(geo, alfvex.mode_family(6, 16, 5), rho, ions=(2e19, 1.00727647), ntheta=32, nzeta=4)
+    png = alfvex.plot_summary(out, OUT / "readme_tae.png", colors=256, dpi=150)
+    Image.open(png).save(OUT / "readme_tae.webp", lossless=True, method=6)
+    png.unlink()
+    print("readme_tae.webp", (OUT / "readme_tae.webp").stat().st_size // 1024, "KB")
+
+
+def readme_continuum():
+    """ALFVEX continua against STELLGAP: CTOK (tokamak, n = 2) and the precise QA of Knyazev et al. (2026, n = 1 family)."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(8.3, 3.6), layout="constrained")
+    geo = alfvex.read_boozmn(DATA / "boozmn_ctok.nc")
+    f = np.asarray(alfvex.continuum(geo, alfvex.mode_family(2, 12), CTOK_RHO)) / 1e3
+    ref = np.load(DATA / "stellgap_ctok_edge_continuum.npz")
+    s_ref = ref["s"] - 0.01  # STELLGAP labels its surfaces one cell outward (tests/test_continuum.py)
+    fx = knyazev_ref.load()
+    s_qa = fx["sg_s"] - 0.02
+    s_qa = s_qa[(s_qa > fx["g_s"][0]) & (s_qa < fx["g_s"][-1])]
+    f_qa = knyazev_ref.continuum_khz(fx, knyazev_ref.geometry_half(fx).interpolate(s_qa))
+    sg_qa = fx["sg_khz"][np.isin(fx["sg_s"] - 0.02, s_qa)]
+    for ax, s, khz, sr, kr, top, title in (
+        (a, geo.s, f, s_ref[::3], ref["khz"][::3], 900, "CTOK tokamak, $n = 2$, $m \\leq 12$"),
+        (b, s_qa, f_qa, s_qa[::2], sg_qa[::2], 80, "precise QA, $N_{fp} = 2$, 162 harmonics"),
+    ):
+        ax.plot(np.asarray(s), khz, ".", color=BLUE, ms=1.6)
+        ax.plot(np.repeat(sr, kr.shape[1]), np.ravel(kr), "o", mfc="none", mec=ORANGE, ms=3.2, mew=0.7)
+        ax.set(xlim=(0, 1), ylim=(0, top), xlabel="$s$ (normalized toroidal flux)", title=title)
+    b.axhline(knyazev_ref.GLOBAL_KHZ, color=DARK, lw=0.8, ls="--")
+    label = {"fontsize": 8, "color": DARK, "bbox": {"fc": "white", "ec": "none", "pad": 1}}
+    b.text(0.03, knyazev_ref.GLOBAL_KHZ + 1.5, "AE3D global mode, 30.3 kHz", **label)
+    a.set_ylabel("frequency (kHz)")
+    a.plot([], [], ".", color=BLUE, label="ALFVEX")
+    a.plot([], [], "o", mfc="none", mec=ORANGE, label="STELLGAP")
+    fig.legend(frameon=False, loc="outside lower center", ncol=2, fontsize=9)
+    save(fig, "readme_continuum.webp", colors=48, dpi=200)
+
+
+def readme_eigenmodes():
+    """AE3D's CTOK modes and the ALFVEX modes that match them (tests/test_eigen.py::test_ae3d_ctok_parity), and one structure."""
+    from alfvex.continuum import generalized_eigh
+    from alfvex.eigen import dense, global_matrices
+
+    geo = alfvex.read_boozmn(DATA / "boozmn_ctok.nc").full_mesh()  # AE3D's 99 surfaces, the last one extrapolated
+    geo = jax.tree_util.tree_map(lambda x: jnp.concatenate([x, 2 * x[-1:] - x[-2:-1]]) if x.ndim and x.shape[0] == 98 else x, geo)
+    h = alfvex.mode_family(2, 12)
+    F, G = (np.asarray(dense(m)) for m in global_matrices(geo, h, CTOK_RHO, 32, 4))
+    w, x = (np.asarray(v) for v in generalized_eigh(F, G))
+    khz = np.sqrt(np.abs(w)) / 2e3 / np.pi
+    ref = np.load(DATA / "ae3d_ctok_modes.npz")
+    v = ref["vectors"].astype(float)  # (modes, surfaces, harmonics)
+    y = x.T.reshape(len(w), len(geo.s), len(h))
+    flat = v.reshape(len(v), -1)
+    best = (np.abs(flat @ x) / np.linalg.norm(flat, axis=1)[:, None] / np.linalg.norm(x, axis=0)).argmax(1)
+    cont = np.asarray(alfvex.continuum(geo, h, CTOK_RHO)) / 1e3
+    fig, (a, b) = plt.subplots(1, 2, figsize=(8.3, 3.4), constrained_layout=True, gridspec_kw={"width_ratios": [1.15, 1]})
+    a.plot(np.asarray(geo.s), cont, ".", color="#c4c4c4", ms=1.6)
+    for k, (f_ref, j) in enumerate(zip(ref["khz"], best, strict=True)):
+        power = (y[j] ** 2).sum(1)
+        on = np.asarray(geo.s)[power > 0.1 * power.max()]
+        a.plot([on.min(), on.max()], [khz[j]] * 2, color=BLUE, lw=2.2, solid_capstyle="butt", label="ALFVEX" if k == 0 else None)
+        a.plot([1.02], [f_ref], "<", color=ORANGE, ms=5, clip_on=False, label="AE3D" if k == 0 else None)
+    a.set(xlim=(0, 1), ylim=(0, 900), xlabel="$s$", ylabel="frequency (kHz)", title="CTOK, $n = 2$: global modes on the continuum")
+    a.legend(frameon=False, loc="upper left", fontsize=8.5)
+    k = 2  # AE3D 384.13 kHz
+    mine, theirs = y[best[k]], v[k]
+    mine = mine * np.sign(np.sum(mine * theirs))
+    for j in np.argsort(-np.abs(theirs).max(0))[:3]:
+        colour = (BLUE, GREEN, PURPLE)[list(np.argsort(-np.abs(theirs).max(0))[:3]).index(j)]
+        a_m = int(h[j][0])
+        b.plot(np.asarray(geo.s), mine[:, j] / np.abs(mine).max(), color=colour, lw=1.8, label=f"$m = {a_m}$")
+        b.plot(np.asarray(geo.s), theirs[:, j] / np.abs(theirs).max(), color=colour, lw=1.2, ls="--")
+    b.plot([], [], color=DARK, ls="--", lw=1.2, label="AE3D")
+    b.axhline(0, color="#c4c4c4", lw=0.6)
+    b.set(xlim=(0, 1), xlabel="$s$", ylabel="$\\phi_{m,2}$ (normalized)")
+    b.set_title(f"ALFVEX {khz[best[k]]:.1f} kHz, AE3D {ref['khz'][k]:.1f} kHz", fontsize=10)
+    b.legend(frameon=False, fontsize=8.5)
+    save(fig, "readme_eigenmodes.webp", colors=48, dpi=200)
+
+
+def readme_drive():
+    """Passing fast-ion drive of the Koenies et al. (2018) TAE, as in examples/koenies_tae_drive.py."""
+    s = (jnp.arange(200) + 0.5) / 200
+    r = jnp.sqrt(s)
+    c0, c1, c2, c3 = 0.49123, 0.298228, 0.198739, 0.521298
+    density = 1.44131e17 * c3 * jnp.exp(-(c2 / c1) * jnp.tanh((r - c0) / c2))  # eq. 1 of the paper
+    mode = jnp.exp(-(((r - 0.5) / 0.0425) ** 2) / 2)
+    geo = alfvex.circular_torus(s=s, iota=1 / (1.71 + 0.16 * s), **KONIES)
+    rho, omega = alfvex.mass_density(2e19, 1.00727647), 4.0e5
+    t = np.linspace(25.0, 400.0, 31)
+    phi = jnp.stack([mode, mode], axis=1)
+    drive = lambda kev: alfvex.growth_rate(
+        omega, phi, geo, ((10, 6), (11, 6)), alfvex.FastIons(density, kev * 1e3), rho, helical=0, nzeta=1
+    )  # noqa: E731
+    gamma = np.array([drive(k) for k in t])
+    zow = {82: 4.26, 139: 14.60, 163: 19.98, 191: 25.17}  # CAS3D-K (ZOW), fig. 1a of Koenies et al. (2018)
+    fig, ax = plt.subplots(figsize=(5.6, 3.3), constrained_layout=True)
+    ax.axvspan(200, 400, color="#efefef", lw=0)
+    ax.text(300, 3, "$\\gamma/\\omega > 4\\%$:\nfrozen-mode drive\nless reliable", ha="center", fontsize=8, color=DARK)
+    ax.plot(t, gamma / 1e3, color=BLUE, lw=2, label="ALFVEX, zero orbit width, passing ions")
+    ax.plot(list(zow), list(zow.values()), "o", color=ORANGE, ms=6, label="CAS3D-K, zero orbit width")
+    ax.set(xlim=(0, 400), ylim=(0, None), xlabel="fast-ion temperature $T_f$ (keV)", ylabel="growth rate $\\gamma$ (10$^3$ s$^{-1}$)")
+    percent = (lambda g: 1e3 * g / omega * 100, lambda p: p * omega / 100 / 1e3)  # 10^3 / s <-> gamma / omega in %
+    ax.secondary_yaxis("right", functions=percent).set_ylabel("$\\gamma/\\omega$ (%)")
+    ax.legend(frameon=False, loc="upper left", fontsize=8.5)
+    save(fig, "readme_drive.webp", colors=48, dpi=200)
+
+
+README = (readme_tae, readme_continuum, readme_eigenmodes, readme_drive)
+
+
 if __name__ == "__main__":
-    for make in (fig_tae_gap, fig_gap_families, fig_schematic, fig_basis, fig_axis, fig_ritz, agreement, scaling):
+    for make in (fig_tae_gap, fig_gap_families, fig_schematic, fig_basis, fig_axis, fig_ritz, agreement, scaling, *README):
         make()

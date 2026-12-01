@@ -148,12 +148,12 @@ temperatures from 50 to 500 keV.
 python examples/koenies_tae_drive.py             # about 10 s, writes koenies_tae_drive.png
 ```
 
-```{image} _static/koenies_tae_drive.png
+```{image} _static/readme_drive.webp
 :alt: ALFVEX passing-only growth rate vs fast-ion temperature, with the CAS3D-K ZOW points of Könies 2018
 :width: 60%
 ```
 
-The printed values at 100, 200, 300 and 400 keV are 4.29, 16.39, 32.72 and 64.48 ×10³ s⁻¹. The dots are the CAS3D-K (ZOW) curve of
+The printed values at 100, 200, 300 and 400 keV are 4.29, 16.39, 32.72 and 64.50 ×10³ s⁻¹. The dots are the CAS3D-K (ZOW) curve of
 Könies et al. (2018, fig. 1a): ALFVEX is a constant 0.58–0.60 of it from 82 to 191 keV, unexplained (the paper
 does not say what the curve contains, so the content is unmatched and this is not a validation). The pooled ZLR band mixes codes
 with different physics and is not used. ALFVEX is zero-orbit-width, passing-only and has no damping; $\gamma/\omega$ is 4% at 200 keV
