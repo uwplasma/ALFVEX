@@ -2,7 +2,7 @@
 
 ## Five minutes
 
-1. Install: `pip install alfvex` (versions up to 1.2.1 are imported as `fax`, later ones as `alfvex`).
+1. Install: `pip install alfvex` (versions up to 1.2.1 are imported as `fax`, from 2.0.0 as `alfvex`).
 2. Run the quickstart below. It needs no data file and prints the TAE gap, the modes inside it and a gradient.
 3. Run a case from a checkout: `alfvex run examples/ctok_continuum.toml --plot --cache`. It writes `results.npz`, `case.json` and
    `continuum.png` to the case's output folder (relative to the case file); `--cache` keeps JAX compilations on disk, so a second run starts faster.
