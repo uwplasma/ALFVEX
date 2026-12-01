@@ -1,6 +1,6 @@
 cff-version: 1.2.0
-message: "If you use FAX in your research, please cite it as below."
-title: "FAX: differentiable shear-Alfvén spectra and fast-ion drive for stellarators in JAX"
+message: "If you use ALFVEX in your research, please cite it as below."
+title: "ALFVEX: differentiable shear-Alfvén spectra and fast-ion drive for stellarators in JAX"
 type: software
 authors:
   - family-names: Jorge
@@ -10,8 +10,8 @@ authors:
 abstract: >-
   Differentiable JAX code for the shear-Alfvén continuum, AE3D-form global eigenmodes and the perturbative passing
   fast-ion drive in Boozer geometry, usable inside VMEX boundary optimization.
-repository-code: "https://github.com/uwplasma/fax"
-url: "https://fax.readthedocs.io"
+repository-code: "https://github.com/uwplasma/alfvex"
+url: "https://alfvex.readthedocs.io"
 license: MIT
 version: 1.2.1
 keywords:

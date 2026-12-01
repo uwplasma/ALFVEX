@@ -10,9 +10,9 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-import fax
-from fax.continuum import MU0, generalized_eigh
-from fax.eigen import (
+import alfvex
+from alfvex.continuum import MU0, generalized_eigh
+from alfvex.eigen import (
     Blocks,
     _assemble,
     _certified,
@@ -25,7 +25,7 @@ from fax.eigen import (
     targeted_eigenpairs,
     targeted_eigenvalues,
 )
-from fax.geometry import _d_ds, jacobian_check, surface_grid
+from alfvex.geometry import _d_ds, jacobian_check, surface_grid
 
 DATA = Path(__file__).parent / "data"
 
@@ -33,16 +33,16 @@ DATA = Path(__file__).parent / "data"
 def konies(N):
     """Könies et al. (2018) ITPA TAE: R0 = 10 m, a = 1 m, B0 = 3 T, q = 1.71 + 0.16 r^2, n = 6, hydrogen 2e19."""
     s = (jnp.arange(N) + 0.5) / N
-    return fax.circular_torus(s=s, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1)
+    return alfvex.circular_torus(s=s, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1)
 
 
 def test_uniform_field_spectrum_is_a_continuum():
-    rho = fax.mass_density(1e19, 2.0)
+    rho = alfvex.mass_density(1e19, 2.0)
     edges = np.array([0.4, 0.7]) * 2.7 / 5.5 / np.sqrt(MU0 * rho)  # |n - m iota| v_A / R at s = 0, 1
     spread = []
     for N in (40, 160):
-        geo = fax.circular_torus(s=(jnp.arange(N) + 0.5) / N, iota=0.3 + 0.3 * (jnp.arange(N) + 0.5) / N)
-        modes = fax.eigenmodes(geo, jnp.array([[1.0, 1.0]]), rho, ntheta=8, nzeta=4)
+        geo = alfvex.circular_torus(s=(jnp.arange(N) + 0.5) / N, iota=0.3 + 0.3 * (jnp.arange(N) + 0.5) / N)
+        modes = alfvex.eigenmodes(geo, jnp.array([[1.0, 1.0]]), rho, ntheta=8, nzeta=4)
         w = np.sqrt(np.asarray(modes.omega2))
         assert edges[0] < w.min() < edges[0] * (1 + 0.5 / N) and edges[1] * (1 - 0.5 / N) < w.max() < edges[1]
         jump = np.abs(np.diff(np.asarray(modes.structures[:, :, 0]), axis=1)) ** 2  # singular: phi' localizes
@@ -77,10 +77,10 @@ def test_ae3d_ctok_archive_keeps_the_sign_and_symmetrizes_both_matrices():
     assert np.abs(raw.imag).max() > 10 and np.abs(np.sort(raw.real) / np.sort(lam) - 1).max() > 5e-3
 
 
-# Regression of this code, not an AE3D or published value: FAX's output on these matrices from an earlier independent run
-# (the collaborators' check of November 2026, FAX matrices at 32 x 4 angles), printed to 1e-3 kHz and 1e-4. Per AE3D mode: FAX
+# Regression of this code, not an AE3D or published value: ALFVEX's output on these matrices from an earlier independent run
+# (the collaborators' check of November 2026, ALFVEX matrices at 32 x 4 angles), printed to 1e-3 kHz and 1e-4. Per AE3D mode: ALFVEX
 # nodal match (kHz), nodal cosine, inertia-norm cosine there, best inertia-norm match (kHz), its cosine, Rayleigh quotient of
-# the AE3D vector on FAX's matrices (kHz). Plan step 1.7 gives only the numbers asserted separately in the test.
+# the AE3D vector on ALFVEX's matrices (kHz). Plan step 1.7 gives only the numbers asserted separately in the test.
 CTOK_TABLE = {
     337.917: (272.770, 0.9066, 0.2293, 350.360, 0.4417, 329.330),
     343.649: (344.284, 0.9077, 0.7955, 344.284, 0.7955, 346.562),
@@ -92,15 +92,15 @@ CTOK_TABLE = {
 }
 # Regression of this code: the 337.92 kHz row with the J_par and pressure terms on (finite_beta=True), from this branch's first
 # run (2026-11-19). No independent number exists; the only independent fact is AE3D's own, an instrumented run with its current
-# and pressure terms off, which moves the mode to 338.18 kHz only. With these terms FAX's operator has 7 negative omega^2.
+# and pressure terms off, which moves the mode to 338.18 kHz only. With these terms ALFVEX's operator has 7 negative omega^2.
 CTOK_TAE_FINITE_BETA = (267.567150, 0.719529, 0.144951, 349.063701, 0.536742, 337.105379)
 
 
 def test_ae3d_ctok_parity():
     """AE3D's CTOK run (same boozmn, n = 2, m = 0..12, D at 1e19 m^-3) on its 99-point full mesh, mode by mode.
 
-    Per AE3D mode: the FAX mode of largest nodal cosine ``|u.v| / (|u| |v|)`` with its frequency, the inertia-norm cosine
-    ``|u.G v| / sqrt(u.G u v.G v)`` there and its own best match, and the Rayleigh quotient of the AE3D vector on FAX's ``F``
+    Per AE3D mode: the ALFVEX mode of largest nodal cosine ``|u.v| / (|u| |v|)`` with its frequency, the inertia-norm cosine
+    ``|u.G v| / sqrt(u.G u v.G v)`` there and its own best match, and the Rayleigh quotient of the AE3D vector on ALFVEX's ``F``
     and ``G``. From plan step 1.7, to its printed digits (0.01 kHz, 1e-3): six modes agree in frequency to 0.185-1.346% with
     nodal cosine above 0.90; at 738.23 and 741.21 kHz the inertia-norm cosine is 0.371 and 0.077, so these two are frequency
     matches only; the 337.92 kHz TAE is unmatched (nodal 0.907 at 272.77 kHz, inertia-norm 0.442 at 350.36 kHz, Rayleigh
@@ -108,9 +108,9 @@ def test_ae3d_ctok_parity():
     of 1e-12 of ``F`` and ``G`` moves every frequency by at most 3.5e-9 kHz and every cosine by at most 1.7e-9 (measured), so
     the regression tolerances are set by the printed digits: 1e-3 kHz and 1e-4 for the table, 1e-5 for the finite-beta row.
     """
-    geo = fax.read_boozmn(DATA / "boozmn_ctok.nc").full_mesh()
+    geo = alfvex.read_boozmn(DATA / "boozmn_ctok.nc").full_mesh()
     geo = jax.tree_util.tree_map(lambda a: jnp.concatenate([a, 2 * a[-1:] - a[-2:-1]]) if a.ndim and a.shape[0] == 98 else a, geo)
-    matrices = lambda fb: global_matrices(geo, fax.mode_family(2, 12), fax.mass_density(1e19, 2 * 1.00727647), 32, 4, finite_beta=fb)  # noqa: E731
+    matrices = lambda fb: global_matrices(geo, alfvex.mode_family(2, 12), alfvex.mass_density(1e19, 2 * 1.00727647), 32, 4, finite_beta=fb)  # noqa: E731
     G = np.asarray(dense(matrices(False)[1]))
     ref = np.load(DATA / "ae3d_ctok_modes.npz")
     v = ref["vectors"].reshape(len(ref["khz"]), -1).astype(float)
@@ -146,7 +146,7 @@ def test_ae3d_ctok_parity():
 
 
 def _ae3d_blocks(field, prof, h, shear=True, metric_mask=None, iota_only=False):
-    """FAX coefficient blocks ``(A, B, D)`` of the bending and the inertia form from AE3D's ``ae_metric.dat`` data.
+    """ALFVEX coefficient blocks ``(A, B, D)`` of the bending and the inertia form from AE3D's ``ae_metric.dat`` data.
 
     ``field`` is ``(surfaces, theta, 11)`` (columns of ``ae_metric.dat``; the axisymmetric CTOK data do not depend on zeta) and
     ``prof`` ``(surfaces, 8)`` (``iota``, ``iota'``, ``jpol = G``, ``jpol'``, ``jtor = -I``, ``jtor'``, ...). ``metric_mask``
@@ -171,11 +171,11 @@ def test_ae3d_v31_blocks_and_energy_on_identical_inputs():
 
     ``tests/data/ae3d_v31_ctok.npz`` holds AE3D's own metric input (``ae_metric.dat``) and the blocks and assembled
     bending matrix of the pinned build (commit 383d327, gfortran 15.2.0, instrumented by ``ae3d_v31_instrumentation.patch`` to
-    write its blocks, with the current and pressure terms off). Fed the same input, FAX reproduces AE3D's inertia blocks, its
+    write its blocks, with the current and pressure terms off). Fed the same input, ALFVEX reproduces AE3D's inertia blocks, its
     ``f'f'`` and ``ff`` bending blocks without shear, and the symmetric part of its ``iota'`` coupling. AE3D's antisymmetric
     ``iota'`` ``f'f`` coupling has the opposite sign, and its ``iota'`` ``ff`` block omits the ``a' iota'`` cross term and has the
     ``g^{s theta} iota'`` terms with the opposite sign. A real-space quadrature of ``int |grad u|^2`` on the same input agrees
-    with FAX's assembled ``F`` (not with AE3D's).
+    with ALFVEX's assembled ``F`` (not with AE3D's).
     """
     ref = np.load(DATA / "ae3d_v31_ctok.npz")
     h = jnp.asarray([[m, 2.0] for m in range(13)])
@@ -205,7 +205,7 @@ def test_ae3d_v31_blocks_and_energy_on_identical_inputs():
 
     field, prof, s = ref["field_all"], ref["profiles_all"], ref["s"]
     (A, B, D), _ = _ae3d_blocks(field, prof, h)
-    F_fax = dense(_assemble(jnp.asarray(s), jnp.arange(13) == 0, A, B, D)).real
+    F_alfvex = dense(_assemble(jnp.asarray(s), jnp.arange(13) == 0, A, B, D)).real
     diag, upper = ref["ae_F_diag"].astype(float), ref["ae_F_upper"].astype(float)
     F_ae3d = np.zeros((99 * 13, 99 * 13))
     for k in range(99):
@@ -222,7 +222,7 @@ def test_ae3d_v31_blocks_and_energy_on_identical_inputs():
     d_ang = lambda f, a: np.fft.ifft(1j * k.reshape(-1 if a == 1 else 1, -1 if a == 2 else 1) * np.fft.fft(f, axis=a), axis=a).real  # noqa: E731
     rng = np.random.default_rng(1)
     x = 2 * s - 1
-    errors = {"FAX": [], "AE3D": []}
+    errors = {"ALFVEX": [], "AE3D": []}
     for _ in range(5):  # smooth potentials: five Chebyshev modes per harmonic, vanishing at the axis and the edge
         y = np.zeros((99, 13))
         for j in (2, 3, 4, 5):
@@ -232,9 +232,9 @@ def test_ae3d_v31_blocks_and_energy_on_identical_inputs():
         grad = np.stack([np.gradient(u, s, axis=0, edge_order=2), d_ang(u, 1), d_ang(u, 2)], -1)
         density = (np.einsum("...i,...ij,...j", grad, metric, grad) * np.abs(rj)).mean((1, 2))
         energy = ((density[1:] + density[:-1]) * np.diff(s)).sum() / 2
-        errors["FAX"].append(0.5 * (y.ravel() @ F_fax @ y.ravel()) / energy - 1)
+        errors["ALFVEX"].append(0.5 * (y.ravel() @ F_alfvex @ y.ravel()) / energy - 1)
         errors["AE3D"].append(0.5 * (y.ravel() @ F_ae3d @ y.ravel()) / cF / energy - 1)
-    assert np.abs(errors["FAX"]).max() < 5e-3 and np.abs(errors["AE3D"]).max() > 0.05 and np.abs(errors["AE3D"]).min() > 5e-3
+    assert np.abs(errors["ALFVEX"]).max() < 5e-3 and np.abs(errors["AE3D"]).max() > 0.05 and np.abs(errors["AE3D"]).min() > 5e-3
 
 
 def _einsum_matrices(geo, harmonics, density, ntheta, nzeta, finite_beta):
@@ -281,7 +281,7 @@ def _einsum_matrices(geo, harmonics, density, ntheta, nzeta, finite_beta):
 
 def _functional(assemble, geo, h, grid, finite_beta, p):
     """A fixed linear functional of ``(F, G)`` for ``iota -> p[0] iota`` and ``rho -> p[1] rho``."""
-    F, G = assemble(dataclasses.replace(geo, iota=geo.iota * p[0]), h, fax.mass_density(1e19, 2.0) * p[1], *grid, finite_beta)
+    F, G = assemble(dataclasses.replace(geo, iota=geo.iota * p[0]), h, alfvex.mass_density(1e19, 2.0) * p[1], *grid, finite_beta)
     w = jnp.cos(jnp.arange(F.diag.size)).reshape(F.diag.shape)
     return sum(jnp.real(jnp.sum(w * A.diag) + jnp.sum(w[1:] * A.upper)) for A in (F, G))
 
@@ -291,12 +291,12 @@ def test_fft_assembly_equals_the_direct_einsum_and_its_gradients(finite_beta):
     """F and G, without and with the finite-beta terms, agree to 1e-13 with the direct einsum on CTOK and on a Könies case with
     pressure; so does the ``jax.grad`` of a fixed linear functional of ``(F, G)`` wrt a scale of ``iota`` and of ``rho``."""
     kon = konies(24)
-    kon = fax.circular_torus(s=kon.s, major_radius=10.0, B0=3.0, iota=kon.iota, epsilon_B=0.1, pressure=[7.17e3, -6.811e3, -3.585e2])
+    kon = alfvex.circular_torus(s=kon.s, major_radius=10.0, B0=3.0, iota=kon.iota, epsilon_B=0.1, pressure=[7.17e3, -6.811e3, -3.585e2])
     fft = lambda geo, h, rho, nt, nz, fb: global_matrices(geo, h, rho, nt, nz, finite_beta=fb)  # noqa: E731
     p = jnp.array([1.0, 1.0])
     for geo, h, grid in (
-        (fax.read_boozmn(DATA / "boozmn_ctok.nc"), fax.mode_family(2, 12), (32, 4)),
-        (kon, fax.mode_family(6, 9, 3), (24, 4)),
+        (alfvex.read_boozmn(DATA / "boozmn_ctok.nc"), alfvex.mode_family(2, 12), (32, 4)),
+        (kon, alfvex.mode_family(6, 9, 3), (24, 4)),
     ):
         new, old = (jax.tree_util.tree_leaves(f(geo, h, 1e-8, *grid, finite_beta)) for f in (fft, _einsum_matrices))
         for a, b in zip(new, old, strict=True):
@@ -306,25 +306,25 @@ def test_fft_assembly_equals_the_direct_einsum_and_its_gradients(finite_beta):
 
 
 def test_konies_tae_frequency_and_convergence():
-    h, rho = fax.mode_family(6, 16, 5), fax.mass_density(2e19, 1.00727647)
+    h, rho = alfvex.mode_family(6, 16, 5), alfvex.mass_density(2e19, 1.00727647)
     omega = []
     for N in (50, 100, 200):
-        modes = fax.eigenmodes(konies(N), h, rho, target_hz=6.46e4, count=3, ntheta=32, nzeta=4)
+        modes = alfvex.eigenmodes(konies(N), h, rho, target_hz=6.46e4, count=3, ntheta=32, nzeta=4)
         omega.append(float(np.sqrt(modes.omega2[-1])))
     assert 4.01e5 < omega[-1] < 4.13e5  # CAS3D (shifted equilibrium) and GYGLES (ad hoc, as here)
     assert abs(omega[1] / omega[2] - 1) < 2e-4 and abs(omega[0] / omega[2] - 1) < 5e-4
 
 
 def test_shift_invert_matches_dense_and_gradients_match_finite_differences():
-    h, rho = fax.mode_family(6, 13, 9), fax.mass_density(2e19, 1.00727647)
-    dense_w = fax.eigenmodes(konies(40), h, rho, ntheta=16, nzeta=4).omega2
-    target = fax.eigenmodes(konies(40), h, rho, target_hz=6.46e4, count=4, ntheta=16, nzeta=4).omega2
+    h, rho = alfvex.mode_family(6, 13, 9), alfvex.mass_density(2e19, 1.00727647)
+    dense_w = alfvex.eigenmodes(konies(40), h, rho, ntheta=16, nzeta=4).omega2
+    target = alfvex.eigenmodes(konies(40), h, rho, target_hz=6.46e4, count=4, ntheta=16, nzeta=4).omega2
     np.testing.assert_allclose(target, dense_w[np.sort(np.argsort(np.abs(dense_w - (2 * np.pi * 6.46e4) ** 2))[:4])], rtol=1e-10)
 
     def f(p, finite_beta=False, **options):
         s, pressure = konies(40).s, [7.17e3, -6.811e3, -3.585e2] if finite_beta else None
-        geo = fax.circular_torus(s=s, major_radius=10.0, B0=3.0, iota=1 / (1.71 + 0.16 * s) + p[1], epsilon_B=0.1, pressure=pressure)
-        return fax.frequency_hz(geo, h, rho * p[0], ntheta=16, nzeta=4, finite_beta=finite_beta, **options)
+        geo = alfvex.circular_torus(s=s, major_radius=10.0, B0=3.0, iota=1 / (1.71 + 0.16 * s) + p[1], epsilon_B=0.1, pressure=pressure)
+        return alfvex.frequency_hz(geo, h, rho * p[0], ntheta=16, nzeta=4, finite_beta=finite_beta, **options)
 
     p = jnp.array([1.0, 0.0])
     targeted = {"target_hz": 6.46e4, "count": 4, "start": 3, "stop": 4}
@@ -366,12 +366,12 @@ def _embedding(geo, n=2, T=32):
 
 def test_ctok_bending_energy_matches_real_space_quadrature():
     """F and G against finite differences of phi on the boozmn embedding; B^i from |B|, iota and g_ij only."""
-    geo = fax.read_boozmn(DATA / "boozmn_ctok.nc")
+    geo = alfvex.read_boozmn(DATA / "boozmn_ctok.nc")
     grad, e, g, iota, B, Bz, phi, u, y, integral = _embedding(geo)
     gi, J = np.linalg.inv(g), np.abs(np.linalg.det(e))
-    rho = float(fax.mass_density(1e19, 2.0))
+    rho = float(alfvex.mass_density(1e19, 2.0))
     energy = lambda a, w: integral(np.einsum("...i,...ij,...j", grad(a), gi, grad(a)) * w)  # noqa: E731
-    F, G = (np.asarray(dense(A)) for A in global_matrices(geo, fax.mode_family(2, 4), rho, 32, 4))
+    F, G = (np.asarray(dense(A)) for A in global_matrices(geo, alfvex.mode_family(2, 4), rho, 32, 4))
     assert 0.5 * (y @ F @ y).real == pytest.approx(energy(u, J), rel=5e-3)
     assert 0.5 * (y @ G @ y).real == pytest.approx(energy(phi, MU0 * rho * J / B**2), rel=5e-3)
 
@@ -384,9 +384,9 @@ def test_finite_beta_terms_match_real_space_quadrature(case):
     its p(s)) takes B_i = (B_s, I, G) and kappa = grad_perp(mu0 p + B^2/2) / B^2 with the given p.
     """
     pressure = [7.17e3, -6.811e3, -3.585e2]
-    geo = fax.read_boozmn(DATA / "boozmn_ctok.nc") if case == "ctok" else konies(128)
+    geo = alfvex.read_boozmn(DATA / "boozmn_ctok.nc") if case == "ctok" else konies(128)
     if case == "pressure":
-        geo = fax.circular_torus(s=geo.s, major_radius=10.0, B0=3.0, iota=geo.iota, epsilon_B=0.1, pressure=pressure)
+        geo = alfvex.circular_torus(s=geo.s, major_radius=10.0, B0=3.0, iota=geo.iota, epsilon_B=0.1, pressure=pressure)
     grad, e, g, iota, B, Bz, phi, u, y, integral = _embedding(geo)
     gi, sg = np.linalg.inv(g), np.linalg.det(e)
     ps, Bs, sig = (np.asarray(a) for a in equilibrium_currents(geo, surface_grid(geo, 32, 32)))
@@ -412,8 +412,8 @@ def test_finite_beta_terms_match_real_space_quadrature(case):
     kink = integral(sigma * (Bc * np.cross(dphi, du)).sum(-1) / B * np.sign(sg))
     drive = (Bc * np.cross(dphi, [1.0, 0, 0])).sum(-1) / (B * sg)  # (b x grad phi).grad s
     pres = integral(-2 * ps * drive * (kappa * np.cross(b, up(dphi))).sum(-1) / B**2 * np.abs(sg))
-    rho = float(fax.mass_density(1e19, 2.0))
-    F0, F1 = (np.asarray(dense(global_matrices(geo, fax.mode_family(2, 4), rho, 32, 4, finite_beta=x)[0])) for x in (False, True))
+    rho = float(alfvex.mass_density(1e19, 2.0))
+    F0, F1 = (np.asarray(dense(global_matrices(geo, alfvex.mode_family(2, 4), rho, 32, 4, finite_beta=x)[0])) for x in (False, True))
     assert 0.5 * (y @ (F1 - F0) @ y).real == pytest.approx(kink + pres, rel=5e-3)
     assert abs(pres) < 1e-4 * abs(kink) if case == "ctok" else abs(pres) > 0.1 * abs(kink)
     # The del-sigma form plus the omitted curl(b) term equal the direct form (docs/theory.md, section 4; FD-limited to 1%).
@@ -431,7 +431,7 @@ def test_finite_beta_terms_match_real_space_quadrature(case):
 
 
 def test_kink_forms_differ_by_the_curl_b_term():
-    """Periodic NumPy checks of the two forms of the kink term (docs/theory.md, section 4), no FAX code.
+    """Periodic NumPy checks of the two forms of the kink term (docs/theory.md, section 4), no ALFVEX code.
 
     ``K = int sigma b.(grad phi~* x grad u)`` equals ``-int u b.(grad phi~* x grad sigma)`` only with the extra term
     ``-int u sigma (curl b).grad phi~*``: for ``b = (cos z, sin z, 0)``, ``sigma = -1``, ``phi = sin x`` they are -1/4 and 0.
@@ -487,7 +487,7 @@ def test_conventions_and_geometry_diagnostics_on_ctok():
     ``psi'`` is the input's ``PHIEDGE / 2 pi`` (AE3D ``phipf``, 0.0450886). The first surface (``s = 0.005``) is 15% low: the
     radial finite difference of ``R ~ sqrt(s)`` at the axis.
     """
-    geo = fax.read_boozmn(DATA / "boozmn_ctok.nc")
+    geo = alfvex.read_boozmn(DATA / "boozmn_ctok.nc")
     g = surface_grid(geo, 32, 32)
     D = geo.G + geo.iota * geo.I
     assert jnp.all(g.sqrt_g < 0) and jnp.all(geo.G > 0) and jnp.all(geo.iota > 0) and jnp.all(D > 0)  # (s, theta, zeta) left-handed
@@ -502,7 +502,7 @@ def test_conventions_and_geometry_diagnostics_on_ctok():
     np.testing.assert_allclose(cov[..., 2], np.broadcast_to(G, B.shape), rtol=2e-3)
     np.testing.assert_allclose(cov[..., 1], np.broadcast_to(I, B.shape), atol=2e-3)
     np.testing.assert_allclose(Bz, B**2 / D, rtol=2e-3)  # B^zeta = B.grad(zeta) = B^2 / (G + iota I) > 0
-    h = fax.mode_family(2, 4)  # exp(i(m theta - n zeta)): (B.grad e) / (i B e) = (iota m - n) B / (G + iota I)
+    h = alfvex.mode_family(2, 4)  # exp(i(m theta - n zeta)): (B.grad e) / (i B e) = (iota m - n) B / (G + iota I)
     zeros = jnp.zeros_like(geo.s)
     q, phi = _modes(g, geo.iota, zeros, jnp.asarray(D[:, 0, 0]), zeros, h)[1]  # f' part of grad(u_j), s component: c_j e_j
     c = np.asarray(q[0, :, :, 0, None, None] * phi[:, None, 0, ..., 0])
@@ -521,13 +521,13 @@ def test_cylinder_newcomb_m1_and_suydam_threshold():
     ``r B^2 (q'/q)^2 / (8 mu0) + p' > 0`` gives p0 = 1.05e4 Pa; below it the lowest omega^2 is
     the discretization error of a marginal continuum (O(1/N^2)), above it a converged instability.
     """
-    rho = fax.mass_density(2e19, 1.00727647)
-    vacuum = [global_matrices(konies(16), fax.mode_family(6, 13, 9), rho, 16, 4, finite_beta=x) for x in (False, True)]
+    rho = alfvex.mass_density(2e19, 1.00727647)
+    vacuum = [global_matrices(konies(16), alfvex.mode_family(6, 13, 9), rho, 16, 4, finite_beta=x) for x in (False, True)]
     jax.tree_util.tree_map(lambda a, b: np.testing.assert_array_equal(a, b), *vacuum)  # no current, no pressure
 
     def bending_ratio(N):
         s = (jnp.arange(N) + 0.5) / N
-        geo = fax.circular_torus(s=s, major_radius=10.0, B0=3.0, iota=1 / (0.8 + s), current=True)
+        geo = alfvex.circular_torus(s=s, major_radius=10.0, B0=3.0, iota=1 / (0.8 + s), current=True)
         F0, F1 = (np.asarray(dense(global_matrices(geo, [[1.0, 1.0]], rho, 8, 4, finite_beta=x)[0])).real for x in (False, True))
         r = np.sqrt(np.asarray(s))
         y = r * np.clip((np.sqrt(0.2) - r) / 0.02 + 0.5, 0, 1)
@@ -538,8 +538,8 @@ def test_cylinder_newcomb_m1_and_suydam_threshold():
     lowest = {}
     for N, p0 in itertools.product((400, 1600), (1.0e4, 2.0e4)):
         s = (jnp.arange(N) + 0.5) / N
-        geo = fax.circular_torus(s=s, major_radius=10.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), pressure=[p0, -p0])
-        lowest[N, p0] = float(fax.eigenmodes(geo, [[11.0, 6.0]], rho, ntheta=8, nzeta=4, finite_beta=True).omega2[0])
+        geo = alfvex.circular_torus(s=s, major_radius=10.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), pressure=[p0, -p0])
+        lowest[N, p0] = float(alfvex.eigenmodes(geo, [[11.0, 6.0]], rho, ntheta=8, nzeta=4, finite_beta=True).omega2[0])
     assert 12 < lowest[400, 1e4] / lowest[1600, 1e4] < 20 and lowest[1600, 2e4] / lowest[400, 2e4] == pytest.approx(1, abs=0.05)
 
 
@@ -579,7 +579,7 @@ def test_manufactured_solution_and_regular_axis_interpolation():
     for N in (16, 32, 64):
         s = np.arange(1, N + 1) / (N + 1)
         r, zero = np.sqrt(s), 0 * s
-        geo = fax.Geometry.from_arrays(
+        geo = alfvex.Geometry.from_arrays(
             1,
             s=s,
             xm=np.array([0.0, 1, 2]),
@@ -612,25 +612,25 @@ def test_manufactured_solution_and_regular_axis_interpolation():
 
 def test_unstable_omega2_is_signed_with_finite_gradients():
     """Suydam-unstable cylinder (p0 = 2e4 Pa): omega^2 < 0 is kept, with the growth rate and stable frequency separate."""
-    rho, s = fax.mass_density(2e19, 1.00727647), (jnp.arange(400) + 0.5) / 400
+    rho, s = alfvex.mass_density(2e19, 1.00727647), (jnp.arange(400) + 0.5) / 400
 
     def modes(r, **kw):
-        geo = fax.circular_torus(s=s, major_radius=10.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), pressure=[2e4, -2e4])
-        return fax.eigenmodes(geo, [[11.0, 6.0]], r, ntheta=8, nzeta=4, finite_beta=True, **kw)
+        geo = alfvex.circular_torus(s=s, major_radius=10.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), pressure=[2e4, -2e4])
+        return alfvex.eigenmodes(geo, [[11.0, 6.0]], r, ntheta=8, nzeta=4, finite_beta=True, **kw)
 
     ev = modes(rho)
     assert ev.omega2[0] < 0 and ev.frequencies_hz[0] == 0
     assert ev.growth_rate[0] == pytest.approx(float(jnp.sqrt(-ev.omega2[0])))
 
     def f(r, **kw):
-        geo = fax.circular_torus(s=s, major_radius=10.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), pressure=[2e4, -2e4])
-        return fax.frequency_hz(geo, [[11.0, 6.0]], r, ntheta=8, nzeta=4, finite_beta=True, **kw)
+        geo = alfvex.circular_torus(s=s, major_radius=10.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), pressure=[2e4, -2e4])
+        return alfvex.frequency_hz(geo, [[11.0, 6.0]], r, ntheta=8, nzeta=4, finite_beta=True, **kw)
 
     assert float(jax.grad(f)(rho)) == 0.0  # stable frequency of an unstable mode: finite, flat
     gamma = f(rho, growth=True)
     assert gamma == pytest.approx(float(ev.growth_rate[0]), rel=1e-10)
     assert jax.grad(f)(rho, growth=True) == pytest.approx(-0.5 * gamma / rho, rel=1e-8)  # gamma ~ rho^(-1/2)
-    omega2 = lambda x: jnp.stack([fax.eigen._hz(x), fax.eigen._growth(x)])  # noqa: E731
+    omega2 = lambda x: jnp.stack([alfvex.eigen._hz(x), alfvex.eigen._growth(x)])  # noqa: E731
     for x in (-4.0, 4.0, 0.0):
         assert jnp.isfinite(jax.jacfwd(omega2)(x)).all() and jnp.isfinite(jax.jacrev(omega2)(x)).all()
 
@@ -663,17 +663,17 @@ def test_targeted_eigenpairs_dense_limit_is_explicit():
 def test_eigenmodes_and_design_options_forward_dense_limit():
     """``dense_limit`` reaches SOLVAX from ``eigenmodes`` and the design options: only with it set does the
     compiled targeted solve hold a dense LU of the whole ``(N H, N H)`` pencil."""
-    geo = fax.circular_torus(s=(jnp.arange(6) + 0.5) / 6, iota=0.3 + 0.3 * (jnp.arange(6) + 0.5) / 6)
+    geo = alfvex.circular_torus(s=(jnp.arange(6) + 0.5) / 6, iota=0.3 + 0.3 * (jnp.arange(6) + 0.5) / 6)
 
     def size(limit):
         def run(rho):
             harmonics = np.array([[1.0, 1.0], [2.0, 1.0]])  # static: the solve splits the list into blocks
-            return fax.eigenmodes(geo, harmonics, rho, target_hz=1e5, count=2, ntheta=8, nzeta=4, dense_limit=limit).omega2
+            return alfvex.eigenmodes(geo, harmonics, rho, target_hz=1e5, count=2, ntheta=8, nzeta=4, dense_limit=limit).omega2
 
         return max([s[-1] for s in _lu_shapes(jax.make_jaxpr(run)(1e-7).jaxpr)], default=0)
 
     assert size(0) < 12 == size(12)
-    assert fax.eigen.split_solver({"dense_limit": 12, "ntheta": 8})[0] == {"dense_limit": 12}
+    assert alfvex.eigen.split_solver({"dense_limit": 12, "ntheta": 8})[0] == {"dense_limit": 12}
 
 
 def test_targeted_eigenpairs_fallback_and_tied_selection():
@@ -701,13 +701,13 @@ def test_targeted_eigenpairs_fallback_and_tied_selection():
 
 
 def test_solver_status_and_rejection_of_unconverged_gradients():
-    h, rho = fax.mode_family(6, 13, 9), fax.mass_density(2e19, 1.00727647)
+    h, rho = alfvex.mode_family(6, 13, 9), alfvex.mass_density(2e19, 1.00727647)
     options = dict(target_hz=6.46e4, count=4, ntheta=16, nzeta=4)
-    good, poor = (fax.eigenmodes(konies(40), h, rho, tol=tol, **options) for tol in (1e-10, 1e-20))  # 1e-20 is below roundoff
+    good, poor = (alfvex.eigenmodes(konies(40), h, rho, tol=tol, **options) for tol in (1e-10, 1e-20))  # 1e-20 is below roundoff
     assert good.status.converged and good.status.residual < 1e-10 and good.status.orthogonality < 1e-10 and good.status.gap > 0
     assert not good.status.fallback and 0 < good.status.iterations < 100
     assert not poor.status.converged and poor.status.residual > 1e-20
-    full = fax.eigenmodes(konies(40), h, rho, ntheta=16, nzeta=4)
+    full = alfvex.eigenmodes(konies(40), h, rho, ntheta=16, nzeta=4)
     assert full.status.converged and full.status.iterations == 0 and full.status.residual < 1e-12
 
     F, G = global_matrices(konies(40), h, rho, 16, 4)
@@ -716,7 +716,7 @@ def test_solver_status_and_rejection_of_unconverged_gradients():
     assert jnp.isnan(targeted_eigenvalues(F, G, target, 4, 100, 1e-20)).all()
     jvp = jax.jvp(lambda f: targeted_eigenvalues(Blocks(f, F.upper), G, target, 4, 100, 1e-20), (F.diag,), (jnp.ones_like(F.diag),))
     assert jnp.isnan(jvp[1]).all()
-    run = lambda tol: fax.frequency_hz(konies(40), h, rho, 0, 1, tol=tol, **options)  # noqa: E731
+    run = lambda tol: alfvex.frequency_hz(konies(40), h, rho, 0, 1, tol=tol, **options)  # noqa: E731
     assert jnp.isfinite(run(1e-10)) and jnp.isnan(run(1e-20))
 
 
@@ -725,17 +725,17 @@ def test_cluster_mean_first_derivative_at_degeneracy():
     second derivative is NaN whenever the spectrum has a repeated eigenvalue)."""
     K, M = jnp.diag(jnp.array([1.0, 1.0, 3.0])), jnp.eye(3)
     D = jnp.array([[1.0, 0.5, 0.2], [0.5, 2.0, 0.1], [0.2, 0.1, 0.0]])
-    mean = lambda t, a=0, b=2: fax.eigenvalue_mean(K + t * D, M, a, b)  # noqa: E731
+    mean = lambda t, a=0, b=2: alfvex.eigenvalue_mean(K + t * D, M, a, b)  # noqa: E731
     assert jax.grad(mean)(0.0) == pytest.approx(1.5, rel=1e-12)  # (D00 + D11) / 2
     assert jax.grad(mean)(0.0) == pytest.approx((mean(1e-6) - mean(-1e-6)) / 2e-6, rel=1e-6)
-    mean = lambda t: fax.eigenvalue_mean(jnp.diag(jnp.array([1.0, 1.1, 3.0])) + t * D, M, 0, 2)  # noqa: E731
+    mean = lambda t: alfvex.eigenvalue_mean(jnp.diag(jnp.array([1.0, 1.1, 3.0])) + t * D, M, 0, 2)  # noqa: E731
     fd = (mean(1e-3) - 2 * mean(0.0) + mean(-1e-3)) / 1e-6  # no repeated eigenvalue anywhere: second order works
     assert jax.grad(jax.grad(mean))(0.0) == pytest.approx(fd, rel=1e-4)
 
 
 def test_split_solver_and_selection():
-    solver, grid = fax.eigen.split_solver({"count": 4, "tol": 1e-8, "ntheta": 16, "finite_beta": True})
+    solver, grid = alfvex.eigen.split_solver({"count": 4, "tol": 1e-8, "ntheta": 16, "finite_beta": True})
     assert solver == {"count": 4, "tol": 1e-8} and grid == {"ntheta": 16, "finite_beta": True}
     lam = jnp.array([1.0, 2.0])
-    ok = lambda conv, gap: bool(fax.eigen.selected(jnp.asarray(conv), jnp.asarray(gap), lam))  # noqa: E731
+    ok = lambda conv, gap: bool(alfvex.eigen.selected(jnp.asarray(conv), jnp.asarray(gap), lam))  # noqa: E731
     assert ok(True, 0.1) and not ok(False, 0.1) and not ok(True, 0.0)  # a zero gap splits a tied set

@@ -1,4 +1,4 @@
-"""End-to-end ``vmex -> booz_xform_jax -> FAX`` gates (skipped without ``vmex``)."""
+"""End-to-end ``vmex -> booz_xform_jax -> ALFVEX`` gates (skipped without ``vmex``)."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -8,9 +8,9 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-import fax
-from fax.eigen import equilibrium_currents, force_balance_residual
-from fax.geometry import jacobian_check, surface_grid
+import alfvex
+from alfvex.eigen import equilibrium_currents, force_balance_residual
+from alfvex.geometry import jacobian_check, surface_grid
 
 pytest.importorskip("vmex", exc_type=ImportError)
 INPUT = Path(__file__).parents[1] / "examples" / "data" / "input.LandremanPaul2021_QA_lowres"
@@ -29,9 +29,9 @@ ASYMMETRIC_TOKAMAK = """&INDATA
 
 @pytest.mark.slow
 def test_vmec_input_to_continuum():
-    geo = fax.from_vmec_input(INPUT, ns=16, mboz=6, nboz=6, surfaces=(0.3, 0.5, 0.7))
+    geo = alfvex.from_vmec_input(INPUT, ns=16, mboz=6, nboz=6, surfaces=(0.3, 0.5, 0.7))
     assert geo.nfp == 2 and geo.s.shape == (3,)
-    f = fax.continuum(geo, fax.mode_family(1, 4), fax.mass_density(1e19))  # n = 1 is self-conjugate at nfp = 2: both sectors
+    f = alfvex.continuum(geo, alfvex.mode_family(1, 4), alfvex.mass_density(1e19))  # n = 1 is self-conjugate at nfp = 2: both sectors
     assert jnp.all(jnp.isfinite(f)) and f.shape == (3, 10)
 
 
@@ -40,12 +40,12 @@ def test_design_path_of_a_symmetric_state_is_real_under_jit():
     """Inside ``jax.jit`` the asymmetric tables of a vmex state are traced zeros, so only the runtime's ``lasym`` says the state
     is stellarator symmetric. ``state_geometry`` states it: the self-conjugate n = 1 family (nfp = 2) is then its two real
     sectors under ``jax.jit``, as eagerly, and the compiled design frequencies equal the eager ones."""
-    from fax.continuum import spectral_blocks
-    from fax.eigen import global_matrices
-    from fax.objectives import geometry_frequencies, state_geometry
+    from alfvex.continuum import spectral_blocks
+    from alfvex.eigen import global_matrices
+    from alfvex.objectives import geometry_frequencies, state_geometry
 
-    design = fax.prepare_design(INPUT, harmonics=fax.mode_family((1, 3), 3), density=3.4e-8, nodes=8, mboz=4, nboz=4)
-    state, runtime = fax.design_state(jnp.zeros(1), design)
+    design = alfvex.prepare_design(INPUT, harmonics=alfvex.mode_family((1, 3), 3), density=3.4e-8, nodes=8, mboz=4, nboz=4)
+    state, runtime = alfvex.design_state(jnp.zeros(1), design)
     parities = []
 
     def sector(s, r):
@@ -54,8 +54,8 @@ def test_design_path_of_a_symmetric_state_is_real_under_jit():
         return global_matrices(geo, design.harmonics, design.density, parity=1)[0].diag
 
     assert jax.eval_shape(sector, state, runtime).dtype == jnp.float64 and parities == [1, -1]
-    geo = fax.design_geometry(jnp.zeros(1), design)
-    assert geo.stellsym and fax.geometry.symmetric(geo)
+    geo = alfvex.design_geometry(jnp.zeros(1), design)
+    assert geo.stellsym and alfvex.geometry.symmetric(geo)
     eager = geometry_frequencies(geo, design)[0]
     np.testing.assert_allclose(jax.jit(lambda g: geometry_frequencies(g, design)[0])(geo), eager, rtol=1e-10)
 
@@ -65,12 +65,14 @@ def test_regression_lpqa_gap_modes_on_both_signs():
     """Regression, labelled as such (plan 8.3): the n = 1 family of LP-QA (Landreman and Paul 2022) on both signs has three
     modes in 102-105 kHz, 103.128, 103.946, 104.840 kHz at 24 FE nodes (102.355 and 104.579 on one sign) and 102.616,
     103.125, 104.327 kHz at 49; ns = 16, mboz = nboz = 6, 28 x 28 angles. Step 1.1 moves them."""
-    h = fax.mode_family((1, -1, 3), 5)
-    design = fax.prepare_design(INPUT, harmonics=h, density=3.4e-8, nodes=24, mboz=6, nboz=6, parameters=("rc11", "zs11", "rc12", "zs12"))
-    geo = fax.design_geometry(jnp.zeros(4), design)
+    h = alfvex.mode_family((1, -1, 3), 5)
+    design = alfvex.prepare_design(
+        INPUT, harmonics=h, density=3.4e-8, nodes=24, mboz=6, nboz=6, parameters=("rc11", "zs11", "rc12", "zs12")
+    )
+    geo = alfvex.design_geometry(jnp.zeros(4), design)
     for nodes, want in ((24, [103.128, 103.946, 104.840]), (49, [102.616, 103.125, 104.327])):
         g = geo.interpolate(jnp.arange(1, nodes + 1) / (nodes + 1))
-        modes = fax.eigenmodes(g, h, design.density, target_hz=103e3, count=6, ntheta=28, nzeta=28, iters=200)
+        modes = alfvex.eigenmodes(g, h, design.density, target_hz=103e3, count=6, ntheta=28, nzeta=28, iters=200)
         f = np.sort(np.asarray(modes.frequencies_hz)) / 1e3
         assert modes.status.converged
         np.testing.assert_allclose(f[(f > 102) & (f < 105)], want, atol=2e-3)
@@ -81,7 +83,7 @@ def test_boundary_gradient_and_radial_refinement():
     """Lowest n = 0 global frequency of LP-QA: AD vs re-solve FD in ``zs01`` while only the FE grid is refined.
 
     ``ns``, ``ftol`` and ``mboz`` stay fixed; the FE nodes are uniform on ``[0, 1]``.
-    At every level the FAX chain (interpolation, metric, Hellmann-Feynman) matches
+    At every level the ALFVEX chain (interpolation, metric, Hellmann-Feynman) matches
     FD along the re-solved Boozer geometry to ~1e-8, and the full adjoint
     gradient matches the re-solve FD to 3e-5: the remainder is vmex's released
     m = 1 gauge, which the adjoint holds fixed and each re-solve lets drift
@@ -92,13 +94,13 @@ def test_boundary_gradient_and_radial_refinement():
     """
     h = 1e-4
     harmonics = [[1.0, 0.0], [2.0, 0.0], [3.0, 0.0]]
-    design = fax.prepare_design(INPUT, harmonics=harmonics, density=3.4e-8, parameters=("zs01",), ntheta=16, nzeta=8, parity="single")
-    g0, gp, gm = (fax.design_geometry(jnp.array([x]), design) for x in (0.0, h, -h))
+    design = alfvex.prepare_design(INPUT, harmonics=harmonics, density=3.4e-8, parameters=("zs01",), ntheta=16, nzeta=8, parity="single")
+    g0, gp, gm = (alfvex.design_geometry(jnp.array([x]), design) for x in (0.0, h, -h))
     dg = jax.tree_util.tree_map(lambda a, b: (a - b) / (2 * h), gp, gm)
     values, grads = [], []
     for nodes in (16, 32, 64):
         d = replace(design, nodes=nodes)
-        f = lambda g: fax.geometry_frequencies(g, d, 1)[0][0]  # noqa: B023, E731
+        f = lambda g: alfvex.geometry_frequencies(g, d, 1)[0][0]  # noqa: B023, E731
         value, ad = jax.jvp(f, (g0,), (dg,))
         np.testing.assert_allclose(ad, (f(gp) - f(gm)) / (2 * h), rtol=1e-4)
         values, grads = values + [value], grads + [ad]
@@ -106,22 +108,22 @@ def test_boundary_gradient_and_radial_refinement():
         ratio = (x[0] - x[1]) / (x[1] - x[2])
         assert 1.7 < ratio < 2.3  # first order
     d = replace(design, nodes=32)
-    np.testing.assert_allclose(jax.grad(lambda p: fax.design_frequencies(p, d, 1)[0][0])(jnp.zeros(1))[0], grads[1], rtol=1e-4)
+    np.testing.assert_allclose(jax.grad(lambda p: alfvex.design_frequencies(p, d, 1)[0][0])(jnp.zeros(1))[0], grads[1], rtol=1e-4)
     targeted = replace(d, options={**d.options, "target_hz": 0.98 * float(values[1]), "count": 2})
-    v, t = jax.jvp(lambda g: fax.geometry_frequencies(g, targeted, 1)[0][0], (g0,), (dg,))
+    v, t = jax.jvp(lambda g: alfvex.geometry_frequencies(g, targeted, 1)[0][0], (g0,), (dg,))
     np.testing.assert_allclose([v, t], [values[1], grads[1]], rtol=1e-8)
 
 
 @pytest.mark.slow
 def test_continuum_cost_gradient_step_and_vmex_terms():
     """One descent step on Paul's ``f_cont`` through vmex lowers it; the vmex QS/aspect terms share the state."""
-    design = fax.prepare_design(INPUT, harmonics=[[1.0, 0.0]], density=1.0, parameters=("rc11", "zs11"), nodes=8)
-    cost = lambda p: fax.continuum_cost(fax.design_geometry(p, design), (1, 0))  # noqa: E731
+    design = alfvex.prepare_design(INPUT, harmonics=[[1.0, 0.0]], density=1.0, parameters=("rc11", "zs11"), nodes=8)
+    cost = lambda p: alfvex.continuum_cost(alfvex.design_geometry(p, design), (1, 0))  # noqa: E731
     value, grad = jax.value_and_grad(cost)(jnp.zeros(2))
     assert cost(-1e-3 * grad / jnp.linalg.norm(grad)) < value
     from vmex.core import implicit
 
-    assert implicit.aspect_ratio(*fax.design_state(jnp.zeros(2), design)) == pytest.approx(6.0, rel=1e-3)
+    assert implicit.aspect_ratio(*alfvex.design_state(jnp.zeros(2), design)) == pytest.approx(6.0, rel=1e-3)
 
 
 @pytest.mark.slow
@@ -131,7 +133,7 @@ def test_konies_itpa_finite_beta_tae():
     The TAE (the most global mode near 64.6 kHz) is 4.127e5 rad/s without and 3.947e5 with the
     finite-beta terms; CAS3D (compressible) gives 4.01e5.
     """
-    geo = fax.from_vmec_input(INPUT.with_name("input.ITPA_Konies2018"), mboz=12, nboz=0, surfaces=tuple(np.arange(1, 50) / 50))
+    geo = alfvex.from_vmec_input(INPUT.with_name("input.ITPA_Konies2018"), mboz=12, nboz=0, surfaces=tuple(np.arange(1, 50) / 50))
     psi, spread = jacobian_check(geo)  # PHIEDGE = 3 pi, so psi' = 1.5; the first four surfaces (s < 0.1) are up to 4.5% off
     np.testing.assert_allclose(psi[4:], 1.5, rtol=5e-3)
     assert spread.max() < 1e-3 and force_balance_residual(geo).max() < 2e-4
@@ -140,8 +142,8 @@ def test_konies_itpa_finite_beta_tae():
     geo = geo.interpolate((jnp.arange(100) + 0.5) / 100)
     omega = []
     for finite_beta in (False, True):
-        rho = fax.mass_density(2e19, 1.00727647)
-        modes = fax.eigenmodes(geo, fax.mode_family(6, 16, 5), rho, target_hz=6.46e4, ntheta=32, nzeta=4, finite_beta=finite_beta)
+        rho = alfvex.mass_density(2e19, 1.00727647)
+        modes = alfvex.eigenmodes(geo, alfvex.mode_family(6, 16, 5), rho, target_hz=6.46e4, ntheta=32, nzeta=4, finite_beta=finite_beta)
         x = np.abs(np.asarray(modes.structures).reshape(8, -1)) ** 2
         omega.append(float(np.sqrt(modes.omega2[np.argmax(x.sum(1) ** 2 / (x**2).sum(1))])))
     assert omega[0] == pytest.approx(4.127e5, rel=2e-3) and omega[1] == pytest.approx(3.947e5, rel=2e-3)
@@ -150,10 +152,10 @@ def test_konies_itpa_finite_beta_tae():
 @pytest.mark.slow
 def test_stellarator_drive_gradient_and_sidebands():
     """LP-QA n = 1 modes near 104 kHz driven by peaked 150 keV deuterons: helical sidebands ``k != n`` appear, and the
-    drive objective's FAX chain (FE interpolation, shift-invert eigenvectors, drive) matches FD along the re-solved geometry."""
-    design = fax.prepare_design(
+    drive objective's ALFVEX chain (FE interpolation, shift-invert eigenvectors, drive) matches FD along the re-solved geometry."""
+    design = alfvex.prepare_design(
         INPUT,
-        harmonics=fax.mode_family((1, -1, 3), 5),
+        harmonics=alfvex.mode_family((1, -1, 3), 5),
         density=3.4e-8,
         parameters=("rc01",),
         nodes=16,
@@ -162,17 +164,17 @@ def test_stellarator_drive_gradient_and_sidebands():
         target_hz=104e3,
         count=4,
     )
-    ions = fax.FastIons(density=1e15 * (1 - jnp.arange(1, 17) / 17) ** 2, temperature_ev=150e3)
+    ions = alfvex.FastIons(density=1e15 * (1 - jnp.arange(1, 17) / 17) ** 2, temperature_ev=150e3)
     h = 1e-5
-    g0, gp, gm = (fax.design_geometry(jnp.array([x]), design) for x in (0.0, h, -h))
+    g0, gp, gm = (alfvex.design_geometry(jnp.array([x]), design) for x in (0.0, h, -h))
     dg = jax.tree_util.tree_map(lambda a, b: (a - b) / (2 * h), gp, gm)
-    risk = jax.jit(lambda g: fax.drive_risk(fax.geometry_growth_rates(g, design, ions, 4, ntheta=32, nzeta=32)))
+    risk = jax.jit(lambda g: alfvex.drive_risk(alfvex.geometry_growth_rates(g, design, ions, 4, ntheta=32, nzeta=32)))
     value, ad = jax.jvp(risk, (g0,), (dg,))
     assert jnp.isfinite(value) and value > 0
     np.testing.assert_allclose(ad, (risk(gp) - risk(gm)) / (2 * h), rtol=2e-4)  # vmex 0.14: 1.4e-4 at h = 1e-5, 9e-5 at 1e-6 (flat)
     geo = g0.interpolate(jnp.arange(1, 17) / 17)
-    ev = fax.eigenmodes(geo, design.harmonics, 3.4e-8, target_hz=104e3, count=4, ntheta=16, nzeta=16)
-    pairs, gam = fax.growth_rate(
+    ev = alfvex.eigenmodes(geo, design.harmonics, 3.4e-8, target_hz=104e3, count=4, ntheta=16, nzeta=16)
+    pairs, gam = alfvex.growth_rate(
         jnp.sqrt(ev.omega2[-1]), ev.structures[-1], geo, design.harmonics, ions, 3.4e-8, ntheta=32, nzeta=32, resolved=True
     )
     side = jnp.sum(jnp.where(pairs[:, 1] != 1, gam, 0.0))
@@ -188,24 +190,24 @@ def test_near_degenerate_sector_pair_is_driven_as_its_travelling_waves():
     ``y_a + exp(i phi) y_b`` at the mean frequency is ``c + R cos(phi - phi_0)``, and ``c +- R`` are the travelling rates.
     ``geometry_growth_rates`` gives them to within ``delta omega^2 / (8 R)`` (about 16 1/s, here allowed 40), the shift
     the splitting adds."""
-    h = fax.mode_family((1, -1, 3), 5)
-    design = fax.prepare_design(
+    h = alfvex.mode_family((1, -1, 3), 5)
+    design = alfvex.prepare_design(
         INPUT, harmonics=h, density=3.4e-8, parameters=("rc01",), nodes=16, ntheta=16, nzeta=16, target_hz=104e3, count=4
     )
-    ions = fax.FastIons(density=1e15 * (1 - jnp.arange(1, 17) / 17) ** 2, temperature_ev=150e3)
-    g0 = fax.design_geometry(jnp.zeros(1), design)
+    ions = alfvex.FastIons(density=1e15 * (1 - jnp.arange(1, 17) / 17) ** 2, temperature_ev=150e3)
+    g0 = alfvex.design_geometry(jnp.zeros(1), design)
     geo = g0.interpolate(jnp.arange(1, 17) / 17)
     both = np.unique(np.concatenate([h, -h]), axis=0)
-    ev = fax.eigenmodes(geo, both, 3.4e-8, target_hz=104e3, count=4, ntheta=16, nzeta=16, parity="single")
+    ev = alfvex.eigenmodes(geo, both, 3.4e-8, target_hz=104e3, count=4, ntheta=16, nzeta=16, parity="single")
     w = np.sqrt(np.asarray(ev.omega2))
     a = int(np.argmin(np.diff(w)))  # the closest pair
     assert np.diff(w)[a] < 2e3
     pair = lambda phi: ev.structures[a] + np.exp(1j * phi) * ev.structures[a + 1]  # noqa: E731
-    rate = lambda phi: fax.growth_rate(w[a : a + 2].mean(), pair(phi), geo, both, ions, 3.4e-8, ntheta=32, nzeta=32)  # noqa: E731
+    rate = lambda phi: alfvex.growth_rate(w[a : a + 2].mean(), pair(phi), geo, both, ions, 3.4e-8, ntheta=32, nzeta=32)  # noqa: E731
     g = [float(rate(p)) for p in (0.0, np.pi / 2, np.pi, 1.5 * np.pi)]
     c, R = np.mean(g), np.hypot(g[0] - g[2], g[1] - g[3]) / 2
     assert R > 10 * np.diff(w)[a] ** 2 / R  # coupling above splitting: the travelling regime
-    got = np.sort(np.asarray(fax.geometry_growth_rates(g0, design, ions, 4, ntheta=32, nzeta=32)))
+    got = np.sort(np.asarray(alfvex.geometry_growth_rates(g0, design, ions, 4, ntheta=32, nzeta=32)))
     near = got[np.argsort(np.abs(got - c))[-2:]]  # the pair, farthest from the diagonal mean
     np.testing.assert_allclose(np.sort(near), [c - R, c + R], atol=40.0)
 
@@ -216,7 +218,7 @@ def test_asymmetric_equilibrium_wout_path_and_design_tables_agree(tmp_path):
 
     The asymmetric tables (``rmns``, ``zmnc``, ``bmns``) carry the boundary tilt (``RBS(0,1) = 0.05``, ``ZBC(0,1) = 0.03``,
     so ``rmns[m = 1]`` and ``zmnc[m = 1]`` are about 0.04 at the edge) and the three routes agree to the equilibrium
-    tolerance, which exercises the ``lasym`` table list of :func:`fax.objectives.state_geometry`.
+    tolerance, which exercises the ``lasym`` table list of :func:`alfvex.objectives.state_geometry`.
     """
     import vmex
 
@@ -226,14 +228,14 @@ def test_asymmetric_equilibrium_wout_path_and_design_tables_agree(tmp_path):
     wout = vmex.wout_from_result(inp, vmex.solve_multigrid(inp))
     vmex.write_wout(str(tmp_path / "wout_asym.nc"), wout)
     booz = {"mboz": 4, "nboz": 0, "surfaces": (0.9,)}
-    in_memory = fax.from_wout(wout, **booz)
-    from_file = fax.io.geometry(fax.load({"geometry": {"source": "wout", "path": str(tmp_path / "wout_asym.nc"), **booz}}))
+    in_memory = alfvex.from_wout(wout, **booz)
+    from_file = alfvex.io.geometry(alfvex.load({"geometry": {"source": "wout", "path": str(tmp_path / "wout_asym.nc"), **booz}}))
     for name in ("s", "iota", "G", "bmnc", "bmns", "rmnc", "rmns", "zmns", "zmnc"):
         np.testing.assert_allclose(getattr(from_file, name), getattr(in_memory, name), rtol=1e-12, atol=1e-12)
-    design = fax.prepare_design(
+    design = alfvex.prepare_design(
         inp_path, harmonics=[[1.0, 0.0]], density=1.0, parameters=("rc01",), nodes=4, ns=17, ftol=1e-10, mboz=4, nboz=0
     )
-    geo = fax.design_geometry(jnp.zeros(1), design)
+    geo = alfvex.design_geometry(jnp.zeros(1), design)
     assert float(in_memory.s[0]) == pytest.approx(float(geo.s[-2]))
     assert abs(float(in_memory.rmns[0, 1])) == pytest.approx(0.039, abs=5e-3) and abs(float(in_memory.zmnc[0, 1])) == pytest.approx(
         0.039, abs=5e-3
@@ -244,8 +246,8 @@ def test_asymmetric_equilibrium_wout_path_and_design_tables_agree(tmp_path):
 
 def _gap_design(**options):
     """LP-QA, the n = 1 family: its two gap modes (102.1 and 103.5 kHz, in the 96-142 kHz gap) are the 2 nearest 103 kHz."""
-    settings = dict(harmonics=fax.mode_family((1, -1, 3), 5), density=3.4e-8, nodes=24, ntheta=16, nzeta=16, target_hz=103e3, count=2)
-    return fax.prepare_design(INPUT, **{**settings, **options})
+    settings = dict(harmonics=alfvex.mode_family((1, -1, 3), 5), density=3.4e-8, nodes=24, ntheta=16, nzeta=16, target_hz=103e3, count=2)
+    return alfvex.prepare_design(INPUT, **{**settings, **options})
 
 
 def _resolve_fd(f, p0, i, steps):
@@ -263,7 +265,7 @@ def test_resolved_equilibrium_derivative_has_a_gauge_floor():
     the implicit solve and its derivative, which closes it (3e-7 and 1e-8, truncation falling with the step).
     """
     d = _gap_design(parameters=("zs01",))
-    f = lambda p: fax.design_frequencies(p, d, 2)[0][0]  # noqa: E731
+    f = lambda p: alfvex.design_frequencies(p, d, 2)[0][0]  # noqa: E731
     p0 = jnp.zeros(1)
     err = np.abs(_resolve_fd(f, p0, 0, (1e-4, 1e-5)) / jax.grad(f)(p0)[0] - 1)
     assert err.max() < 1e-3 and (err[1] < 1e-6 or err[0] == pytest.approx(err[1], rel=1e-2))  # closed (vmex >= 0.14) or a flat floor
@@ -282,9 +284,9 @@ def test_m1_gauge_floor_and_stellarator_asymmetric_direction(tmp_path):
     path = tmp_path / "input.asym"
     path.write_text(ASYMMETRIC_TOKAMAK)
     kw = dict(harmonics=[[1.0, 0.0], [2.0, 0.0], [3.0, 0.0]], density=1e-7, nodes=12, ns=17, ftol=1e-10, mboz=4, nboz=0)
-    cases = ((_gap_design(parameters=("zs11",)), 2, 1e-3, 5e-2), (fax.prepare_design(path, parameters=("zc20",), **kw), 1, 0.0, 5e-2))
+    cases = ((_gap_design(parameters=("zs11",)), 2, 1e-3, 5e-2), (alfvex.prepare_design(path, parameters=("zc20",), **kw), 1, 0.0, 5e-2))
     for d, modes, low, high in cases:
-        f = lambda p, d=d, modes=modes: fax.design_frequencies(p, d, modes)[0][0]  # noqa: E731
+        f = lambda p, d=d, modes=modes: alfvex.design_frequencies(p, d, modes)[0][0]  # noqa: E731
         ad = jax.grad(f)(jnp.zeros(1))[0]
         err = np.abs(_resolve_fd(f, jnp.zeros(1), 0, (1e-4, 1e-5)) / ad - 1)
         print(d.names, "re-solve remainder", err)
@@ -296,7 +298,7 @@ SWEEPS = {  # one resolution at a time, from the base (nodes 24, ns 16, mboz = n
     "VMEC ns": [dict(ns=n) for n in (16, 24, 32)],
     "Boozer mboz = nboz": [dict(mboz=n, nboz=n) for n in (4, 6, 8)],
     "angle grid": [dict(ntheta=n, nzeta=n) for n in (16, 24, 32)],
-    "harmonics m <= M": [dict(harmonics=fax.mode_family((1, -1, 3), m), ntheta=24, nzeta=24) for m in (5, 7, 9)],
+    "harmonics m <= M": [dict(harmonics=alfvex.mode_family((1, -1, 3), m), ntheta=24, nzeta=24) for m in (5, 7, 9)],
 }
 
 
@@ -318,7 +320,7 @@ def test_resolution_budget_of_the_gap_mode_frequency_and_gradient():
 
     def evaluate(**level):
         d = _gap_design(parameters=("rc11", "zs11", "rc12", "zs12"), **{"mboz": 6, "nboz": 6, **level})
-        f, g = jax.value_and_grad(lambda p: fax.design_frequencies(p, d, 2)[0][0])(jnp.zeros(4))
+        f, g = jax.value_and_grad(lambda p: alfvex.design_frequencies(p, d, 2)[0][0])(jnp.zeros(4))
         return float(f), np.asarray(g)
 
     base = evaluate()

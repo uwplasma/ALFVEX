@@ -24,7 +24,7 @@ spectrum has a repeated eigenvalue (``eigh`` eigenvectors are undefined there); 
 (0 for ``omega^2 <= 0``) and ``growth_rate`` is ``sqrt(-omega^2)``, both with finite gradients.
 
 Targeted solves are :func:`solvax.generalized_eigenpairs` (block-Thomas shift-invert with an opt-in dense pivoted fallback and
-implicit first-order derivatives of values and vectors); FAX adds the :class:`Status` report and rejects, with a NaN
+implicit first-order derivatives of values and vectors); ALFVEX adds the :class:`Status` report and rejects, with a NaN
 tangent, any derivative of an unconverged solve or of a selection that splits a tied set (``gap <= 0``).
 """
 
@@ -98,7 +98,7 @@ def global_matrices(
     parity: int | None = None,
 ) -> tuple[Blocks, Blocks]:
     """Bending ``F`` and inertia ``G`` (``w^2`` in rad^2/s^2); surfaces must lie strictly inside ``(0, 1)``. ``ntheta`` and
-    ``nzeta`` default to the smallest unaliased grid, at least 32 (:func:`fax.continuum.grid_size`).
+    ``nzeta`` default to the smallest unaliased grid, at least 32 (:func:`alfvex.continuum.grid_size`).
 
     ``finite_beta`` (restricted, experimental: no sound or full-MHD claim) adds the Hermitian parts of the ``J_par`` (kink)
     and pressure-curvature terms of ``delta W`` (see :func:`equilibrium_currents` and ``docs/theory.md``, section 4)::
@@ -106,7 +106,7 @@ def global_matrices(
         int sigma b.(grad phi~* x grad u) dV - 2 mu0 int (b x grad phi.grad p)(b x grad phi~*.kappa) / B^2 dV.
 
     ``parity`` (``1`` cos, ``-1`` sin, stellarator-symmetric geometry only) solves one real sector of the potential on
-    ``(m, n)`` and ``(-m, -n)``, see :func:`fax.continuum.parity_basis`; ``-1`` is AE3D's sine basis.
+    ``(m, n)`` and ``(-m, -n)``, see :func:`alfvex.continuum.parity_basis`; ``-1`` is AE3D's sine basis.
     """
     h = jnp.asarray(harmonics, dtype=float)
     check_modes(geo, h, density)
@@ -153,7 +153,7 @@ def _modes(g: Any, iota: jax.Array, iota_s: jax.Array, D: jax.Array, D_s: jax.Ar
     """``grad(f e_j) = f' X0 + f X1`` (inertia) and ``grad(u_j)`` (bending; ``u_j = c_j e_j f``, ``c_j = i (iota m - n) B / D``,
     ``D = G + iota I``, with radial derivatives ``iota_s``, ``D_s``) as covariant ``(s, theta, zeta)`` components
     ``e_j sum_p q_p(j) phi_p``. Each result is ``(q, phi)``: complex ``q`` of shape ``(2, S, H, P)`` (slot 0 the ``f'`` part,
-    slot 1 the ``f`` part) and real fields ``phi`` of shape ``(S, P, T, Z, 3)``. ``g`` is a :class:`~fax.geometry.SurfaceGrid`."""
+    slot 1 the ``f`` part) and real fields ``phi`` of shape ``(S, P, T, Z, 3)``. ``g`` is a :class:`~alfvex.geometry.SurfaceGrid`."""
     m, n = h[None, :, 0], h[None, :, 1]
     r = lambda a: a[:, None]  # noqa: E731 - per-surface value -> (S, 1)
     ax = lambda f, i: f[..., None] * jnp.eye(3)[i]  # noqa: E731 - scalar field along covariant axis i
@@ -177,7 +177,7 @@ def equilibrium_currents(geo: Geometry, g: Any, period: int = 1) -> tuple[jax.Ar
     fixes ``mu0 p'`` by solvability (its surface average) and ``B_s`` (Pfirsch-Schlueter) by
     inverting ``i (iota m + n)`` in Fourier space, skipping resonant harmonics. Then
     ``sigma = [I (d_zeta B_s - G') - G (d_theta B_s - I')] / (sqrt(g) B^2)``. ``g`` is a
-    :class:`~fax.geometry.SurfaceGrid` of ``geo`` sampled on one ``2 pi / period`` sector.
+    :class:`~alfvex.geometry.SurfaceGrid` of ``geo`` sampled on one ``2 pi / period`` sector.
     """
     r = lambda a: a[:, None, None]  # noqa: E731
     I_s, G_s = _d_ds(jnp.stack([geo.I, geo.G], 1), geo.s).T
@@ -380,10 +380,10 @@ def solve(
     dense_limit: int = 0,
     **grid: Any,
 ) -> tuple[jax.Array, Any, Status]:
-    """``(omega2, x, status)`` of the real potential on ``harmonics`` (:func:`fax.continuum.spectral_blocks`): every eigenvalue
+    """``(omega2, x, status)`` of the real potential on ``harmonics`` (:func:`alfvex.continuum.spectral_blocks`): every eigenvalue
     (``target=None``, dense) or the ``count`` nearest ``target`` (rad^2/s^2, shift-invert), ascending, merged over the blocks.
     ``x`` (``(modes, surfaces, H)``, or ``None`` without ``vectors``) holds the coefficients of the listed harmonics
-    (:func:`fax.continuum.on_rows`). Values carry first-order derivatives; a selection that splits a tie across blocks has
+    (:func:`alfvex.continuum.on_rows`). Values carry first-order derivatives; a selection that splits a tie across blocks has
     NaN tangents, as within one (:func:`targeted_eigenpairs`, which takes ``dense_limit``)."""
     h = np.asarray(harmonics, dtype=float)
     blocks = spectral_blocks(geo, h, parity)
@@ -433,9 +433,9 @@ def solve(
 
 
 def travelling(geo: Geometry, harmonics: Any, structures: Any, parity: Any = None) -> tuple[np.ndarray, jax.Array]:
-    """``(harmonics, phi)`` of a mode for :func:`fax.growth_rate`, which reads ``phi_h exp(i(m theta - n zeta - omega t))``.
+    """``(harmonics, phi)`` of a mode for :func:`alfvex.growth_rate`, which reads ``phi_h exp(i(m theta - n zeta - omega t))``.
     ``structures`` fold a ``(-m, -n)`` unknown of a block that holds the families ``F`` and ``-F`` onto the listed ``(m, n)``
-    row as its conjugate (:func:`fax.continuum.on_rows`): the same potential at ``t = 0``, but running backwards. Such rows
+    row as its conjugate (:func:`alfvex.continuum.on_rows`): the same potential at ``t = 0``, but running backwards. Such rows
     go back to ``(-m, -n)`` with the conjugate coefficient."""
     h = np.asarray(harmonics, dtype=float)
     folded = np.zeros(len(h), bool)
@@ -460,7 +460,7 @@ def eigenmodes(
 ) -> Eigenmodes:
     """Global eigenmodes of the real potential on ``harmonics``: all of them densely, or ``count`` nearest ``target_hz``.
 
-    The blocks of :func:`fax.continuum.spectral_blocks` are solved separately and merged (:func:`solve`); ``parity="single"``
+    The blocks of :func:`alfvex.continuum.spectral_blocks` are solved separately and merged (:func:`solve`); ``parity="single"``
     keeps the list as given and ``1`` or ``-1`` one sector. ``structures`` are the coefficients ``x`` of the listed
     harmonics, the potential being ``Re sum x exp(i(m theta - n zeta))``. ``grid`` (``ntheta``, ``nzeta``, ``finite_beta``)
     goes to :func:`global_matrices`, ``dense_limit`` to :func:`targeted_eigenpairs`. ``status`` reports the solve

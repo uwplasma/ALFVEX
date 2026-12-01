@@ -1,4 +1,4 @@
-"""FAX: differentiable shear-Alfven continua and eigenmodes for stellarators in JAX."""
+"""ALFVEX: differentiable shear-Alfven continua and eigenmodes for stellarators in JAX."""
 
 import jax
 
@@ -32,7 +32,7 @@ from .objectives import (
 )
 from .plot import plot_summary
 
-__version__ = "1.2.1"
+__version__ = "2.0.0.dev0"
 __all__ = [
     "FastIons",
     "Geometry",

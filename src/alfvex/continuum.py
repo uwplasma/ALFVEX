@@ -52,7 +52,7 @@ def mode_family(n: int | tuple[int, ...], m_max: int, m_min: int = 0) -> np.ndar
 
 
 def check_modes(geo: Geometry, h: jax.Array, density: Any) -> None:
-    """Host checks shared by :func:`continuum_matrices` and :func:`fax.eigen.global_matrices`."""
+    """Host checks shared by :func:`continuum_matrices` and :func:`alfvex.eigen.global_matrices`."""
     d = jnp.asarray(density)
     check(h.ndim == 2 and h.shape[0] > 0 and h.shape[1] == 2, "harmonics must be a non-empty list of (m, n) pairs")
     check(h == jnp.round(h), "harmonics must be integers")
@@ -183,7 +183,7 @@ def parity_basis(geo: Geometry, h: jax.Array, parity: int | str | None) -> tuple
     ``len(h)``; this returns ``h`` and ``-h`` and the projection onto the requested sector.
 
     Symmetry is read from the asymmetric harmonics on the host and from the static ``Geometry.stellsym`` when they are
-    traced (:func:`fax.geometry.symmetric`); a sector of an asymmetric geometry is refused with ``ValueError``.
+    traced (:func:`alfvex.geometry.symmetric`); a sector of an asymmetric geometry is refused with ``ValueError``.
     """
     if parity is None or parity == "single":
         return h, jnp.real
@@ -242,10 +242,10 @@ def spectral_blocks(geo: Geometry, harmonics: Any, parity: int | str | None = No
     family (``N = -N``: ``N = 0`` or ``nfp / 2``, or ``n = 0`` in a tokamak) is its cosine and sine sectors, real, when the
     geometry is stellarator symmetric, and one complex pencil on both signs otherwise. A list holding one family ``N != -N``
     is its own block, so the result equals the single-sign one (any tokamak ``n != 0``). Rows whose negative is listed
-    earlier are dropped. A traced geometry uses the static facts of :class:`fax.Geometry`; an unknown one counts as
+    earlier are dropped. A traced geometry uses the static facts of :class:`alfvex.Geometry`; an unknown one counts as
     asymmetric and, for ``nfp > 1``, not axisymmetric. With ``nfp = 1`` unknown axisymmetry would decide whether any
     ``n != 0`` couples to ``-n``, so such a list is refused rather than solved with a shape that differs from the eager one
-    (state ``axisymmetric`` to :meth:`fax.Geometry.from_arrays`).
+    (state ``axisymmetric`` to :meth:`alfvex.Geometry.from_arrays`).
     ``parity="single"`` is the list as given; ``1`` or ``-1`` one sector of it.
     """
     h = np.asarray(harmonics, dtype=float).reshape(-1, 2)

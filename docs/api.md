@@ -1,10 +1,10 @@
 # API reference
 
-`import fax` exposes the names in `fax.__all__` at the top level (for example
-`fax.continuum` is {func}`fax.continuum.continuum`). Importing FAX enables
-JAX float64. A few names used below live only in their modules: `jacobian_check` and `SurfaceGrid` in `fax.geometry`,
-`equilibrium_currents`, `targeted_eigenpairs` and `Status` in `fax.eigen`, `main` in `fax.io` (the `fax` command) and
-`plot_results` in `fax.plot`.
+`import alfvex` exposes the names in `alfvex.__all__` at the top level (for example
+`alfvex.continuum` is {func}`alfvex.continuum.continuum`). Importing ALFVEX enables
+JAX float64. A few names used below live only in their modules: `jacobian_check` and `SurfaceGrid` in `alfvex.geometry`,
+`equilibrium_currents`, `targeted_eigenpairs` and `Status` in `alfvex.eigen`, `main` in `alfvex.io` (the `alfvex` command) and
+`plot_results` in `alfvex.plot`.
 
 ## Derivative contract
 
@@ -66,48 +66,48 @@ means the selection splits a tied set and has no derivative. The transforms and 
 ## Geometry
 
 ```{eval-rst}
-.. automodule:: fax.geometry
+.. automodule:: alfvex.geometry
    :members:
 ```
 
 ## Continuum
 
 ```{eval-rst}
-.. automodule:: fax.continuum
+.. automodule:: alfvex.continuum
    :members:
 ```
 
 ## Global eigenmodes
 
 ```{eval-rst}
-.. automodule:: fax.eigen
+.. automodule:: alfvex.eigen
    :members:
 ```
 
 ## Fast-ion drive
 
 ```{eval-rst}
-.. automodule:: fax.drive
+.. automodule:: alfvex.drive
    :members:
 ```
 
 ## Objectives and the vmex pipeline
 
 ```{eval-rst}
-.. automodule:: fax.objectives
+.. automodule:: alfvex.objectives
    :members:
 ```
 
 ## Cases and command line
 
 ```{eval-rst}
-.. automodule:: fax.io
+.. automodule:: alfvex.io
    :members:
 ```
 
 ## Plots
 
 ```{eval-rst}
-.. automodule:: fax.plot
+.. automodule:: alfvex.plot
    :members:
 ```

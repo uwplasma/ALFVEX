@@ -1,7 +1,7 @@
-"""Figures of the FAX documentation. Run ``python docs/make_figures.py`` from the repository root.
+"""Figures of the ALFVEX documentation. Run ``python docs/make_figures.py`` from the repository root.
 
 It writes the ``physics_*``, ``theory_*`` and ``compare_*`` PNGs in ``docs/_static``, quantized to a small palette. The
-physics figures are computed with FAX; the comparison figures plot numbers quoted in ``docs/validation.md``.
+physics figures are computed with ALFVEX; the comparison figures plot numbers quoted in ``docs/validation.md``.
 """
 
 import io
@@ -16,7 +16,7 @@ import numpy as np
 from matplotlib.patches import Rectangle
 from PIL import Image
 
-import fax
+import alfvex
 
 OUT = Path(__file__).parent / "_static"
 BLUE, ORANGE, GREEN, PURPLE, GREY, RED, DARK = "#0f5c8c", "#d98b1f", "#2a9d6f", "#a0508f", "#8a8a8a", "#d55e00", "#555555"
@@ -42,16 +42,16 @@ def fig_tae_gap():
     """Two coupled harmonics (m, n) = (1, 1), (2, 1) on a circular torus against a uniform-field (cylinder) reference."""
     s = (jnp.arange(N_SURF) + 0.5) / N_SURF
     iota = 0.5 + 0.35 * s
-    rho = fax.mass_density(DENSITY, MASS_AMU)
+    rho = alfvex.mass_density(DENSITY, MASS_AMU)
     vA = B0 / np.sqrt(4e-7 * np.pi * float(rho))
     unit = vA / (2 * np.pi * R0)  # f at omega R0 / v_A = 1
-    h = fax.mode_family(1, 2, 1)
+    h = alfvex.mode_family(1, 2, 1)
     out = {}
     for label, eps in (("cyl", 0.0), ("torus", 0.3)):
-        geo = fax.circular_torus(s=s, major_radius=R0, minor_radius=A, B0=B0, iota=iota, epsilon_B=eps)
-        out[label] = np.asarray(fax.continuum(geo, h, rho)) / unit
+        geo = alfvex.circular_torus(s=s, major_radius=R0, minor_radius=A, B0=B0, iota=iota, epsilon_B=eps)
+        out[label] = np.asarray(alfvex.continuum(geo, h, rho)) / unit
     x = np.asarray(iota)
-    cross, w_cross = fax.gap_location(1, 1, 1)
+    cross, w_cross = alfvex.gap_location(1, 1, 1)
     fig, ax = plt.subplots(figsize=(6.2, 3.6))
     for k in range(2):
         ax.plot(x, out["cyl"][:, k], color=GREY, lw=1.2, ls="--", label="uniform field" if k == 0 else None)
@@ -95,7 +95,7 @@ def fig_gap_families():
                     kind = "TAE" if (dm == 1 and dn == 0) else "EAE" if (dm == 2 and dn == 0) else "MAE" if dm == 0 else "HAE"
                     if (m + dm) < 0 or (2 * m + dm) == 0:
                         continue
-                    io, wr = fax.gap_location(n, m, dm, dn, nfp)
+                    io, wr = alfvex.gap_location(n, m, dm, dn, nfp)
                     if not (0.05 <= io <= 0.95 and 0.02 <= wr <= 1.45):
                         continue
                     col, mk, lab = styles[kind]

@@ -2,13 +2,13 @@
 
 The growth rate is the power the particles give to a fixed mode over twice its
 energy (NOVA-K / CAS3D-K style), ``gamma = -P / (2 W)``, with ``W`` the inertia form
-``int rho |grad phi|^2 / (2 B^2) dV`` of :func:`fax.eigen.global_matrices`.
+``int rho |grad phi|^2 / (2 B^2) dV`` of :func:`alfvex.eigen.global_matrices`.
 
 Model: zero orbit width (ZOW), zero Larmor radius, passing guiding centres on the
-surfaces of a :class:`fax.Geometry`, low-beta drift ``v_d = m v^2 (1 + xi^2) / (2 Z e B^3)
+surfaces of a :class:`alfvex.Geometry`, low-beta drift ``v_d = m v^2 (1 + xi^2) / (2 Z e B^3)
 B x grad B`` with Boozer components ``(B x grad B)^i = eps^ijk B_j d_k B / sqrt(g)``,
 ``B_theta = I``, ``B_zeta = G`` (``B_s`` dropped). The mode is ``phi = sum_h phi_h(s)
-exp[i(m_h theta - n_h zeta - omega t)]`` (the convention of :mod:`fax.eigen`). A passing
+exp[i(m_h theta - n_h zeta - omega t)]`` (the convention of :mod:`alfvex.eigen`). A passing
 orbit of pitch ``lam = mu / E`` follows ``theta - iota zeta = const`` with ``dt/dzeta =
 (G + iota I) / (v |xi| B)``; the uniform angles ``vartheta = theta + iota chi``,
 ``varphi = zeta + chi`` solve ``(iota d_theta + d_zeta) chi = h / <h> - 1``,
@@ -35,7 +35,7 @@ inversion ``kappa / (kappa^2 + guard^2)``, the Gauss-Legendre ``nodes`` and the 
 distribution (``FastIons.birth_width``); gamma converges as each goes to zero (tests).
 
 Trapped and precessing particles are omitted (no bounce-averaged precession resonance).
-A peaked density drives for ``n iota psi' < 0``: ``n > 0`` in :func:`fax.circular_torus`, where ``psi' < 0``.
+A peaked density drives for ``n iota psi' < 0``: ``n > 0`` in :func:`alfvex.circular_torus`, where ``psi' < 0``.
 """
 
 from __future__ import annotations
@@ -116,7 +116,7 @@ def growth_rate(
     """Fast-ion growth rate (1/s) of a mode ``phi`` (shape ``(len(geo.s), H)``, nodal values) at ``omega`` (rad/s).
 
     ``harmonics`` is a static ``(H, 2)`` list of ``(m, n)``; ``geo.s`` lies strictly inside
-    ``(0, 1)`` as for :func:`fax.eigenmodes`. Resonances ``j = m + l``, ``|l| <= sidebands``,
+    ``(0, 1)`` as for :func:`alfvex.eigenmodes`. Resonances ``j = m + l``, ``|l| <= sidebands``,
     and ``k = n + k' nfp``, ``|k'| <= helical``, are summed. An axisymmetric case with
     ``helical = 0`` is exact with ``nzeta = 1``. ``resolved=True`` returns the resonances
     ``(j, k)`` and the growth rate of each instead of their sum. ``boundary`` and ``guard`` are the passing-boundary and
@@ -126,14 +126,14 @@ def growth_rate(
     fires for an axisymmetric field sampled with ``nzeta > 1`` (use ``nzeta = 1``); under ``jit`` it is skipped and such a case
     returns NaN.
 
-    ``standing=True`` reads ``phi`` as a cosine- or sine-sector mode of :func:`fax.eigenmodes`, the standing wave
+    ``standing=True`` reads ``phi`` as a cosine- or sine-sector mode of :func:`alfvex.eigenmodes`, the standing wave
     ``Re sum_h phi_h exp(i(m_h theta - n_h zeta))``: the rate is that of its travelling components ``phi / 2`` on ``(m, n)``
     and ``conj(phi) / 2`` on ``(-m, -n)`` together, with their interference; a pair ``phi = (plus, minus)`` gives those two
     coefficients explicitly. It is the rate of the mode only when the
     cosine and sine partners are further apart in frequency than the drive couples them; a nearer pair needs the 2 x 2 ledger
     of the two modes, and in an axisymmetric field, where the partners are degenerate, the travelling rates (this function
-    without ``standing``, on ``(m, n)`` and on ``(-m, -n)``) are the physical ones. A mode of :func:`fax.eigenmodes` whose
-    block folds ``(-m, -n)`` rows goes through :func:`fax.eigen.travelling` first.
+    without ``standing``, on ``(m, n)`` and on ``(-m, -n)``) are the physical ones. A mode of :func:`alfvex.eigenmodes` whose
+    block folds ``(-m, -n)`` rows goes through :func:`alfvex.eigen.travelling` first.
     """
     hm = np.asarray(harmonics, dtype=float)
     pairs = np.array(
@@ -232,7 +232,7 @@ def pair_rates(
     omega: Any, phi: Any, sine: Any, geo: Geometry, harmonics: Any, ions: FastIons, mass_density: Any, **options: Any
 ) -> PairRates:
     """Growth rates (1/s) of sector modes as two-mode ledgers (plan 8.5): ``omega`` (rad/s) and ``phi`` stack the modes
-    (structures of :func:`fax.eigenmodes`), ``sine`` marks the sine-sector ones; ``options`` go to :func:`growth_rate`.
+    (structures of :func:`alfvex.eigenmodes`), ``sine`` marks the sine-sector ones; ``options`` go to :func:`growth_rate`.
 
     A mode and its nearest mode of the other sector, when each is the other's nearest, are one 2 x 2 problem
     ``dc/dt = (diag(-i omega) + Gamma) c`` in one wave energy. ``Gamma_aa`` is the standing-wave rate of ``a``, and

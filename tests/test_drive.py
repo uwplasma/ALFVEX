@@ -8,15 +8,15 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-import fax
-from fax.continuum import AMU
+import alfvex
+from alfvex.continuum import AMU
 
 S = (jnp.arange(200) + 0.5) / 200
 R0 = jnp.sqrt((1.75 - 1.71) / 0.16)  # q = (m + 1/2)/n = 1.75 for m = 10, n = 6
 TAE = jnp.stack([jnp.exp(-(((jnp.sqrt(S) - R0) / 0.0425) ** 2) / 2)] * 2, axis=1)
 HARM = ((10, 6), (11, 6))
-ITPA = fax.circular_torus(s=S, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.71 + 0.16 * S), epsilon_B=0.1)
-RHO = fax.mass_density(2e19, 1.00727647)
+ITPA = alfvex.circular_torus(s=S, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.71 + 0.16 * S), epsilon_B=0.1)
+RHO = alfvex.mass_density(2e19, 1.00727647)
 AXI = dict(helical=0, nzeta=1)  # axisymmetric: exact on one toroidal point
 
 
@@ -27,8 +27,8 @@ def koenies_density(scale=1.0):
 
 
 def tae_gamma(t_kev, scale=1.0, omega=4.0e5, n=6, geo=ITPA):
-    ions = fax.FastIons(density=koenies_density(scale), temperature_ev=t_kev * 1e3)
-    return fax.growth_rate(omega, TAE, geo, ((10 * n // 6, n), (11 * n // 6, n)), ions, RHO, **AXI)
+    ions = alfvex.FastIons(density=koenies_density(scale), temperature_ev=t_kev * 1e3)
+    return alfvex.growth_rate(omega, TAE, geo, ((10 * n // 6, n), (11 * n // 6, n)), ions, RHO, **AXI)
 
 
 def test_fu_van_dam_maxwellian_scaling():
@@ -41,9 +41,9 @@ def test_fu_van_dam_maxwellian_scaling():
     psi' = B0 a^2 / 2, and ``W = int rho |grad phi|^2 / (2 B0^2) dV``. The prefactor ``gamma = pi^4 m_f^2 P / W`` (``P`` the radial
     integral) is that of the module docstring, fixed by the Koenies gate below, not derived here. Approximations: O(eps) toroidal
     corrections and the v_A / 3 resonances (other j, excluded; their Maxwellian factor is exp(-x^2 / 9) with x = v_A / v_th)."""
-    R0, a, B0, eps, io, m_f, vpar, e = 1e4, 1.0, 3.0, 1e-4, 1 / 1.75, fax.FastIons().mass_amu * AMU, 1e6, 1.602176634e-19
+    R0, a, B0, eps, io, m_f, vpar, e = 1e4, 1.0, 3.0, 1e-4, 1 / 1.75, alfvex.FastIons().mass_amu * AMU, 1e6, 1.602176634e-19
     rho = float(RHO)
-    geo = fax.circular_torus(s=S, major_radius=R0, minor_radius=a, B0=B0, iota=io, epsilon_B=eps)
+    geo = alfvex.circular_torus(s=S, major_radius=R0, minor_radius=a, B0=B0, iota=io, epsilon_B=eps)
     r, r0, w = np.sqrt(np.asarray(S)), 0.5, 0.1
     f = np.exp(-(((r - r0) / w) ** 2) / 2)
     fr = -(r - r0) / w**2 * f
@@ -77,8 +77,8 @@ def test_fu_van_dam_maxwellian_scaling():
     gam, grad = [], []
     for xi in x:
         t_ev = 0.5 * m_f * vpar**2 / xi**2 / e
-        for ions, out in ((fax.FastIons(1e22 / t_ev, t_ev), gam), (fax.FastIons(1e22 / t_ev * (1 - tilt * S), t_ev), grad)):
-            pairs, g = fax.growth_rate(omega, jnp.stack([f, f], 1), geo, HARM, ions, RHO, resolved=True, **AXI)
+        for ions, out in ((alfvex.FastIons(1e22 / t_ev, t_ev), gam), (alfvex.FastIons(1e22 / t_ev * (1 - tilt * S), t_ev), grad)):
+            pairs, g = alfvex.growth_rate(omega, jnp.stack([f, f], 1), geo, HARM, ions, RHO, resolved=True, **AXI)
             by_j = dict(zip(pairs[:, 0].tolist(), np.asarray(g), strict=True))
             out.append([by_j[11], by_j[10]])
     gam, grad = np.array(gam), np.array(grad)
@@ -108,16 +108,16 @@ def test_koenies_2018_tae_growth_rates():
 def test_drive_sign_and_flat_profile():
     """The radial term ``j dF/ds / (omega Z e psi')`` with ``j ~ n / iota`` drives a peaked profile for ``n iota psi' < 0``: in
     ``circular_torus`` ``psi' < 0`` (the left-handed Boozer angles of section 7 of the plan), so ``n > 0`` drives there."""
-    g = fax.geometry.surface_grid(ITPA, 16, 1)
+    g = alfvex.geometry.surface_grid(ITPA, 16, 1)
     assert (jnp.mean(g.sqrt_g * g.B**2, axis=(1, 2)) / (ITPA.G + ITPA.iota * ITPA.I) < 0).all()  # psi' as in the drive kernel
-    flat = fax.FastIons(density=1e17, temperature_ev=200e3)
-    for ions in (flat, fax.FastIons(density=1e17, kind="slowing_down")):
-        g = [fax.growth_rate(4e5, TAE, ITPA, ((10 * n // 6, n), (11 * n // 6, n)), ions, RHO, **AXI) for n in (6, -6)]
+    flat = alfvex.FastIons(density=1e17, temperature_ev=200e3)
+    for ions in (flat, alfvex.FastIons(density=1e17, kind="slowing_down")):
+        g = [alfvex.growth_rate(4e5, TAE, ITPA, ((10 * n // 6, n), (11 * n // 6, n)), ions, RHO, **AXI) for n in (6, -6)]
         assert g[0] == pytest.approx(g[1]) and g[0] < 0  # no gradient: pure dF/dE (Landau) damping
     assert tae_gamma(200.0, n=6) > 0 > tae_gamma(200.0, n=-6)  # (m, n) -> (-m, -n): counter-propagating
-    hollow = fax.FastIons(density=koenies_density()[::-1], temperature_ev=200e3)
-    assert fax.growth_rate(4e5, TAE, ITPA, HARM, hollow, RHO, **AXI) < 0  # dF/dP_zeta reversed
-    assert fax.ion_landau_damping(4e5, TAE, ITPA, HARM, 20e3, 2e19, **AXI) > 0
+    hollow = alfvex.FastIons(density=koenies_density()[::-1], temperature_ev=200e3)
+    assert alfvex.growth_rate(4e5, TAE, ITPA, HARM, hollow, RHO, **AXI) < 0  # dF/dP_zeta reversed
+    assert alfvex.ion_landau_damping(4e5, TAE, ITPA, HARM, 20e3, 2e19, **AXI) > 0
 
 
 @pytest.mark.parametrize("arg", [0, 1, 2])
@@ -130,7 +130,7 @@ def test_gradients_match_finite_differences(arg):
 
 def test_geometry_and_mode_gradients():
     """``jax.grad`` with respect to every geometry leaf and the mode, along a random direction, vs central FD."""
-    f = lambda geo, phi: fax.growth_rate(4e5, phi, geo, HARM, fax.FastIons(koenies_density(), 200e3), RHO, **AXI)  # noqa: E731
+    f = lambda geo, phi: alfvex.growth_rate(4e5, phi, geo, HARM, alfvex.FastIons(koenies_density(), 200e3), RHO, **AXI)  # noqa: E731
     key = jax.random.PRNGKey(1)
     leaves, tree = jax.tree_util.tree_flatten((ITPA, TAE))
     du = [1e-2 * jnp.abs(x).mean() * jax.random.normal(jax.random.fold_in(key, i), x.shape) for i, x in enumerate(leaves)]
@@ -144,43 +144,46 @@ def test_geometry_and_mode_gradients():
 
 def test_slowing_down_is_normalized_with_its_smoothed_edge():
     """``int F d^3 v = 1`` for the erfc-smoothed birth edge (plain quadrature), and the edge drive ``dF/dE`` is its derivative."""
-    ions = fax.FastIons(kind="slowing_down", birth_ev=300e3, critical_ev=100e3)
+    ions = alfvex.FastIons(kind="slowing_down", birth_ev=300e3, critical_ev=100e3)
     m = ions.mass_amu * AMU
     vb = np.sqrt(2 * 300e3 * 1.602176634e-19 / m)
     v = jnp.linspace(1e-6, 1.5 * vb, 400001)
-    dfde, f = fax.drive._distribution(v, ions)
+    dfde, f = alfvex.drive._distribution(v, ions)
     assert float(jnp.trapezoid(4 * jnp.pi * v**2 * f, v)) == pytest.approx(1.0, abs=1e-6)
     np.testing.assert_allclose(dfde[5:-1], np.gradient(f, v)[5:-1] / (m * v[5:-1]), rtol=1e-6, atol=1e-6 * float(jnp.abs(dfde).max()))
     with pytest.raises(ValueError, match="unknown FastIons kind"):
-        fax.FastIons(kind="slowing-down")
+        alfvex.FastIons(kind="slowing-down")
 
 
 def test_duplicated_toroidal_samples_leave_the_drive_unchanged():
     """The passing boundary uses the exact ``max |B|``: ``nzeta`` identical copies of an axisymmetric surface agree to 1e-10."""
-    gam = [fax.growth_rate(4e5, TAE, ITPA, HARM, fax.FastIons(koenies_density(), 200e3), RHO, helical=0, nzeta=nz) for nz in (1, 4, 16)]
+    gam = [
+        alfvex.growth_rate(4e5, TAE, ITPA, HARM, alfvex.FastIons(koenies_density(), 200e3), RHO, helical=0, nzeta=nz) for nz in (1, 4, 16)
+    ]
     assert gam[0] == pytest.approx(gam[1], rel=1e-10) and gam[0] == pytest.approx(gam[2], rel=1e-10)
 
 
 def test_slowing_down_gradient_is_finite():
-    f = lambda w: fax.growth_rate(
-        w, TAE, ITPA, HARM, fax.FastIons(koenies_density(), birth_ev=300e3, critical_ev=100e3, kind="slowing_down"), RHO, **AXI
+    f = lambda w: alfvex.growth_rate(
+        w, TAE, ITPA, HARM, alfvex.FastIons(koenies_density(), birth_ev=300e3, critical_ev=100e3, kind="slowing_down"), RHO, **AXI
     )  # noqa: E731
     assert jnp.isfinite(f(4e5)) and jnp.isfinite(jax.grad(f)(4e5))
 
 
 def test_ctok_global_tae_drive():
-    """Full chain on CTOK: the FAX TAE (272.8 kHz, n = 2) from the shift-invert solve, then its drive by peaked deuterons."""
-    geo = fax.read_boozmn(Path(__file__).parent / "data" / "boozmn_ctok.nc").full_mesh()
-    harmonics, rho = fax.mode_family(2, 12), fax.mass_density(1e19, 2 * 1.00727647)
-    ev = fax.eigenmodes(geo, harmonics, rho, target_hz=272.8e3, count=4)
+    """Full chain on CTOK: the ALFVEX TAE (272.8 kHz, n = 2) from the shift-invert solve, then its drive by peaked deuterons."""
+    geo = alfvex.read_boozmn(Path(__file__).parent / "data" / "boozmn_ctok.nc").full_mesh()
+    harmonics, rho = alfvex.mode_family(2, 12), alfvex.mass_density(1e19, 2 * 1.00727647)
+    ev = alfvex.eigenmodes(geo, harmonics, rho, target_hz=272.8e3, count=4)
     i = int(jnp.argmin(jnp.abs(ev.frequencies_hz - 272.8e3)))
     assert ev.frequencies_hz[i] == pytest.approx(272.8e3, rel=1e-3)
     omega = jnp.sqrt(ev.omega2[i])
     gam = [
-        fax.growth_rate(omega, ev.structures[i], geo, harmonics, fax.FastIons(1e17 * (1 - geo.s) ** 2, t), rho, **AXI) for t in (25e3, 50e3)
+        alfvex.growth_rate(omega, ev.structures[i], geo, harmonics, alfvex.FastIons(1e17 * (1 - geo.s) ** 2, t), rho, **AXI)
+        for t in (25e3, 50e3)
     ]
     np.testing.assert_allclose(np.array(gam) / omega, [7.04e-4, 3.30e-3], rtol=1e-2)  # gamma / omega; j vs n/iota: 23% / 7% lower
-    assert 0 < fax.ion_landau_damping(omega, ev.structures[i], geo, harmonics, 1e3, 1e19, mass_amu=2.0, **AXI) < 1e-4 * omega
+    assert 0 < alfvex.ion_landau_damping(omega, ev.structures[i], geo, harmonics, 1e3, 1e19, mass_amu=2.0, **AXI) < 1e-4 * omega
 
 
 # --- 3-D structure: the drive is built from the orbit's own harmonics (j, k) and the flux label, not from the mode's n ---
@@ -193,7 +196,7 @@ LOOSE = dict(nodes=16, ntheta=32, nzeta=32)  # not an eigenmode and not the TAE 
 
 def torus(current=False):
     """Circular tokamak with q ~ 1.45 and, optionally, a toroidal current (I x30)."""
-    geo = fax.circular_torus(
+    geo = alfvex.circular_torus(
         s=S40, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.45 + 0.1 * S40), epsilon_B=0.1, current=current
     )
     return replace(geo, I=30 * geo.I)
@@ -210,8 +213,8 @@ def mirror(geo, angle):
 
 
 def drive(geo, harmonics, ions=None, phi=MODE, omega=4e5, **options):
-    ions = ions or fax.FastIons(density=1e17 * jnp.exp(-8 * S40), temperature_ev=200e3)
-    return fax.growth_rate(omega, phi, geo, harmonics, ions, RHO, **{**LOOSE, **options})
+    ions = ions or alfvex.FastIons(density=1e17 * jnp.exp(-8 * S40), temperature_ev=200e3)
+    return alfvex.growth_rate(omega, phi, geo, harmonics, ions, RHO, **{**LOOSE, **options})
 
 
 @pytest.mark.parametrize("current", [False, True])
@@ -225,7 +228,7 @@ def test_quasi_helical_relabelling_leaves_the_drive_unchanged(current, n):
     g0 = drive(tok, harm, helical=0, nzeta=1)
     g1 = drive(qh, tuple((m, k + m * n) for m, k in harm), helical=3)
     assert g1 == pytest.approx(g0, rel=1e-4)
-    flat = fax.FastIons(density=1e17 * jnp.mean(jnp.exp(-8 * S40)), temperature_ev=200e3)
+    flat = alfvex.FastIons(density=1e17 * jnp.mean(jnp.exp(-8 * S40)), temperature_ev=200e3)
     assert abs(g0 / drive(tok, harm, flat, helical=0, nzeta=1) - 1) > 0.2
 
 
@@ -265,11 +268,11 @@ def test_amplitude_phase_density_and_passivity():
     assert drive(qh, harm, phi=c * MODE.astype(complex), helical=3) == pytest.approx(base, rel=1e-12)
     twist = MODE.astype(complex) * jnp.array([1.0, jnp.exp(1.2j)])
     assert abs(drive(qh, harm, phi=twist, helical=3) / base - 1) > 1e-2
-    ions = fax.FastIons(density=1e17 * jnp.exp(-8 * S40), temperature_ev=200e3)
+    ions = alfvex.FastIons(density=1e17 * jnp.exp(-8 * S40), temperature_ev=200e3)
     scaled = replace(ions, density=3.0 * ions.density)
     assert drive(qh, harm, scaled, helical=3) == pytest.approx(3 * base, rel=1e-12)
     for kind in ("maxwellian", "slowing_down"):
-        uniform = fax.FastIons(density=1e17, temperature_ev=200e3, birth_ev=300e3, critical_ev=100e3, kind=kind)
+        uniform = alfvex.FastIons(density=1e17, temperature_ev=200e3, birth_ev=300e3, critical_ev=100e3, kind=kind)
         assert all(drive(qh, harm, uniform, omega=w, helical=3) < 0 for w in (2e5, 4e5, 8e5))
 
 
@@ -279,7 +282,7 @@ def test_amplitude_phase_density_and_passivity():
 def helical_torus(iota, eps=0.1, delta=0.05):
     """Analytic ``B = B0 (1 - eps sqrt(s) cos(theta) - delta sqrt(s) cos(theta - zeta))``, one field period: a helical (2, 1) product
     harmonic of 1/|B| makes ``iota k_theta + k_zeta`` vanish at ``iota = 1/2``."""
-    g, z = fax.circular_torus(s=S40, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=iota, epsilon_B=eps), jnp.zeros_like(S40)
+    g, z = alfvex.circular_torus(s=S40, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=iota, epsilon_B=eps), jnp.zeros_like(S40)
     pad = lambda a: jnp.concatenate([a, z[:, None]], 1)
     pads = {k: pad(getattr(g, k)) for k in ("rmnc", "rmns", "zmnc", "zmns", "pmnc", "pmns", "bmns", "gmnc", "gmns")}
     bmnc = jnp.stack([3.0 + z, -3 * eps * jnp.sqrt(S40), z, -3 * delta * jnp.sqrt(S40)], 1)
@@ -307,7 +310,7 @@ def test_birth_edge_smoothing_converges_quadratically():
         drive(
             tok,
             harm,
-            fax.FastIons(dens, kind="slowing_down", birth_ev=300e3, critical_ev=100e3, birth_width=w),
+            alfvex.FastIons(dens, kind="slowing_down", birth_ev=300e3, critical_ev=100e3, birth_width=w),
             helical=0,
             nzeta=1,
             ntheta=64,
@@ -345,8 +348,8 @@ ZOW = {82: 4.26, 139: 14.60, 163: 19.98, 191: 25.17}
 
 
 def test_zow_curve_is_bracketed_by_the_passing_only_drive():
-    """FAX is passing-only; the Koenies CAS3D-K (ZOW) curve is stated to have no FOW and no FLR but its trapped content is not given, so
-    this is an unmatched comparison: FAX / CAS3D-K = 0.58 - 0.60 from 82 to 191 keV (a constant share, as expected for a missing
+    """ALFVEX is passing-only; the Koenies CAS3D-K (ZOW) curve is stated to have no FOW and no FLR but its trapped content is not given, so
+    this is an unmatched comparison: ALFVEX / CAS3D-K = 0.58 - 0.60 from 82 to 191 keV (a constant share, as expected for a missing
     trapped contribution of about 40%, which is not established). Frozen-mode validity: |gamma| / omega = 6e-3 - 4e-2 (omega = 4.0e5)."""
     for t, zow in ZOW.items():
         gam = float(tae_gamma(float(t)))
@@ -354,7 +357,7 @@ def test_zow_curve_is_bracketed_by_the_passing_only_drive():
 
 
 def test_a_sector_mode_is_driven_as_the_standing_wave_of_its_two_travelling_components():
-    """A cosine- or sine-sector mode ``x`` of :func:`fax.eigenmodes` is the standing wave ``Re sum x_h exp(i(m theta - n zeta))``,
+    """A cosine- or sine-sector mode ``x`` of :func:`alfvex.eigenmodes` is the standing wave ``Re sum x_h exp(i(m theta - n zeta))``,
     the sum of the travelling waves ``x / 2`` on ``(m, n)`` and ``conj(x) / 2`` on ``(-m, -n)``. In a tokamak with ``helical = 0``
     they resonate at ``k = n`` and ``k = -n`` and share the energy ``W / 2`` each, so they do not interfere and
     ``gamma = (gamma_+ + gamma_-) / 2`` exactly (``nzeta = 32`` resolves their ``exp(2 i n zeta)`` product). The counter-propagating
@@ -374,13 +377,13 @@ def test_a_sector_mode_is_driven_as_the_standing_wave_of_its_two_travelling_comp
 def test_folded_rows_are_driven_as_the_travelling_wave_of_their_block():
     """A tokamak list holding n = 6 and n = -6 is one block on (m, 6) and (-m', 6). ``structures`` fold a (-m', 6) unknown onto
     the listed (m', -6) row as its conjugate: the same potential at t = 0, running backwards in time, so its drive is that of
-    another wave. :func:`fax.eigen.travelling` puts the row back, and the rate equals that of the block's own harmonics."""
-    from fax.eigen import travelling
+    another wave. :func:`alfvex.eigen.travelling` puts the row back, and the rate equals that of the block's own harmonics."""
+    from alfvex.eigen import travelling
 
     tok, opt = torus(), dict(helical=0, nzeta=32)
     h = np.array([[10.0, 6.0], [11.0, 6.0], [10.0, -6.0], [11.0, -6.0]])
     block = np.array([[10.0, 6.0], [11.0, 6.0], [-10.0, 6.0], [-11.0, 6.0]])
-    ev, ref = fax.eigenmodes(tok, h, RHO), fax.eigenmodes(tok, block, RHO, parity="single")
+    ev, ref = alfvex.eigenmodes(tok, h, RHO), alfvex.eigenmodes(tok, block, RHO, parity="single")
     np.testing.assert_allclose(ev.omega2, ref.omega2, rtol=1e-10)
     folded = np.flatnonzero(
         (np.abs(np.asarray(ev.structures)[..., 2:]) ** 2).sum((1, 2)) > 0.9 * (np.abs(np.asarray(ev.structures)) ** 2).sum((1, 2))
@@ -399,16 +402,16 @@ def test_a_pair_of_sector_modes_is_driven_as_a_two_mode_ledger():
     In a tokamak the cosine and sine modes of n = 6 are degenerate, so its rates are those of the two travelling waves,
     gamma_+ on (m, 6) and gamma_- on (-m, -6), to 1e-8. With the partner moved 20% away in frequency the coupling only
     shifts the diagonal (standing) rates by |Gamma_ab|^2 / delta omega, here below 1e-6 of them."""
-    from fax.drive import pair_rates
+    from alfvex.drive import pair_rates
 
     tok, h, opt = torus(), np.array([[10.0, 6.0], [11.0, 6.0]]), dict(helical=0, nzeta=32)
-    cos, sin = (fax.eigenmodes(tok, h, RHO, parity=p) for p in (1, -1))
+    cos, sin = (alfvex.eigenmodes(tok, h, RHO, parity=p) for p in (1, -1))
     k = len(cos.omega2) // 2
     w = float(np.sqrt(cos.omega2[k]))
     assert abs(np.sqrt(sin.omega2[k]) / w - 1) < 1e-10
     x = jnp.stack([cos.structures[k], sin.structures[k]])
     rate = lambda om, y: drive(tok, h, phi=y, omega=om, standing=True, **opt)  # noqa: E731
-    ions = fax.FastIons(density=1e17 * jnp.exp(-8 * S40), temperature_ev=200e3)  # as in drive()
+    ions = alfvex.FastIons(density=1e17 * jnp.exp(-8 * S40), temperature_ev=200e3)  # as in drive()
     ledger = lambda om: pair_rates(om, x, jnp.array([False, True]), tok, h, ions, RHO, **{**LOOSE, **opt})  # noqa: E731
     plus, minus = drive(tok, h, phi=x[0], omega=w, **opt), drive(tok, -h, phi=jnp.conj(x[0]), omega=w, **opt)
     np.testing.assert_allclose(np.sort(ledger(jnp.array([w, w])).rates), np.sort([minus, plus]), rtol=1e-8)
@@ -420,7 +423,7 @@ def test_a_pair_of_sector_modes_is_driven_as_a_two_mode_ledger():
 def test_cluster_top_is_lipschitz_where_the_projected_matrix_is_degenerate():
     """``top = lambda_max`` of the Hermitian 2 x 2 equals ``eigvalsh``; at Gamma_aa = Gamma_bb, Gamma_ab = 0 (an uncoupled tokamak
     pair) ``sqrt`` of zero gave a NaN gradient; with the double ``where`` it is the finite subgradient (1/2, 1/2, 0, 0)."""
-    from fax.drive import _top
+    from alfvex.drive import _top
 
     for a, b, re, im in ((2.0, -1.0, 0.7, 0.0), (1.0, 1.0, 0.3, -0.2), (0.5, 0.1, 0.0, 0.0)):
         want = np.linalg.eigvalsh(np.array([[a, re + 1j * im], [re - 1j * im, b]])).max()
@@ -438,13 +441,13 @@ def test_a_sector_pair_is_reported_as_a_set_with_smooth_cluster_quantities():
     trace for optimizers. The degenerate n = 6 pair with the sine mode moved by hand to put the EP at fast-ion density scale
     c = 1: every ingredient is linear in c, so ``top`` and ``trace`` are linear and their derivatives equal central differences
     (step 2e-3 c) to 1e-6; the larger rate's derivative misses them by more than 0.1 at c = 1.001 (memo: 0.59 at 0.99 c_EP)."""
-    from fax.drive import pair_rates
+    from alfvex.drive import pair_rates
 
     tok, h, opt = torus(), np.array([[10.0, 6.0], [11.0, 6.0]]), dict(helical=0, nzeta=32)
-    cos, sin = (fax.eigenmodes(tok, h, RHO, parity=p) for p in (1, -1))
+    cos, sin = (alfvex.eigenmodes(tok, h, RHO, parity=p) for p in (1, -1))
     k = len(cos.omega2) // 2
     w, x = float(np.sqrt(cos.omega2[k])), jnp.stack([cos.structures[k], sin.structures[k]])
-    ions = lambda c: fax.FastIons(density=c * 1e17 * jnp.exp(-8 * S40), temperature_ev=200e3)  # noqa: E731
+    ions = lambda c: alfvex.FastIons(density=c * 1e17 * jnp.exp(-8 * S40), temperature_ev=200e3)  # noqa: E731
     run = lambda c, om: pair_rates(om, x, jnp.array([False, True]), tok, h, ions(c), RHO, **{**LOOSE, **opt})  # noqa: E731
     one = run(1.0, jnp.array([w, w]))
     assert one.partner.tolist() == [1, 0] and one.rates[0] >= one.rates[1]
@@ -468,9 +471,9 @@ ATOMIC_D = 2.01410178  # atomic deuterium mass (u): the plan's numbers of step 1
 def kit_run(ns, nodes):
     """``growth_rate`` on ``ns`` surfaces and ``nodes`` pitches of the case of plan step 1.5 (32 theta points, axisymmetric)."""
     s = (jnp.arange(ns) + 0.5) / ns
-    geo = fax.circular_torus(s=s, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1)
+    geo = alfvex.circular_torus(s=s, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1)
     phi = jnp.stack([jnp.exp(-(((jnp.sqrt(s) - 0.5) / 0.0425) ** 2) / 2)] * 2, axis=1)
-    return s, lambda ions, **o: fax.growth_rate(4e5, phi, geo, HARM, ions, RHO, **{"nodes": nodes, "ntheta": 32, **AXI, **o})
+    return s, lambda ions, **o: alfvex.growth_rate(4e5, phi, geo, HARM, ions, RHO, **{"nodes": nodes, "ntheta": 32, **AXI, **o})
 
 
 @pytest.mark.parametrize(("ns", "nodes", "ref", "nuclear"), [(32, 32, -3549.327652, -3548.191645), (40, 16, -3598.463681, -3597.311593)])
@@ -490,9 +493,9 @@ def test_temperature_profile_is_differentiated_at_fixed_energy(ns, nodes, ref, n
     def oracle(v, ions):  # (dF/dE per unit density, F) with F = (d_s F0 at fixed E) / n', so that the kernel's n' F is d_s F0
         return -maxwell(col, v) / (dens(col) * temp(col) * e), (maxwell(col + h, v) - maxwell(col - h, v)) / (2 * h * -0.65e17)
 
-    ions = fax.FastIons(dens(s), temp(s), mass_amu=ATOMIC_D)
+    ions = alfvex.FastIons(dens(s), temp(s), mass_amu=ATOMIC_D)
     with pytest.MonkeyPatch.context() as patch, jax.disable_jit():
-        patch.setattr(fax.drive, "_distribution", oracle)
+        patch.setattr(alfvex.drive, "_distribution", oracle)
         reference = float(run(ions))
     assert reference == pytest.approx(ref, rel=1e-8)
     for t in (temp(s), temp(s)[:, None]):  # one value per surface, as a vector or a column
@@ -501,7 +504,7 @@ def test_temperature_profile_is_differentiated_at_fixed_energy(ns, nodes, ref, n
     assert flat == pytest.approx(run(replace(ions, temperature_ev=139e3)), rel=1e-12)  # a flat profile is the scalar
     with pytest.raises(ValueError):
         run(replace(ions, temperature_ev=temp(s)[:5]))
-    assert float(run(fax.FastIons(dens(s), temp(s)))) == pytest.approx(nuclear, rel=1e-9)
+    assert float(run(alfvex.FastIons(dens(s), temp(s)))) == pytest.approx(nuclear, rel=1e-9)
 
 
 def test_zero_guard_sets_the_mean_of_the_orbit_angle_to_zero():
@@ -512,11 +515,11 @@ def test_zero_guard_sets_the_mean_of_the_orbit_angle_to_zero():
     finite inverse and raises on the host."""
     s, run = kit_run(24, 8)
     c0, c1, c2, c3 = 0.49123, 0.298228, 0.198739, 0.521298  # koenies_density on these surfaces
-    ions = fax.FastIons(1.44131e17 * c3 * jnp.exp(-(c2 / c1) * jnp.tanh((jnp.sqrt(s) - c0) / c2)), 139e3, mass_amu=ATOMIC_D)
+    ions = alfvex.FastIons(1.44131e17 * c3 * jnp.exp(-(c2 / c1) * jnp.tanh((jnp.sqrt(s) - c0) / c2)), 139e3, mass_amu=ATOMIC_D)
     zero = float(run(ions, guard=0.0))
     assert zero == pytest.approx(8220.74853, rel=1e-9)
     assert zero == pytest.approx(float(run(ions, guard=1e-6)), rel=1e-13)
-    assert float(run(replace(ions, mass_amu=fax.FastIons().mass_amu), guard=0.0)) == pytest.approx(8220.197188, rel=1e-9)  # regression
+    assert float(run(replace(ions, mass_amu=alfvex.FastIons().mass_amu), guard=0.0)) == pytest.approx(8220.197188, rel=1e-9)  # regression
     with pytest.raises(ValueError, match="rational"):
         drive(helical_torus(0.5 + 0 * S40), ((1, 1), (2, 1)), helical=1, sidebands=2, ntheta=32, nzeta=16, guard=0.0)
     assert jnp.isfinite(drive(helical_torus(0.5 + 0 * S40), ((1, 1), (2, 1)), helical=1, sidebands=2, ntheta=32, nzeta=16, guard=1e-3))
@@ -528,15 +531,15 @@ def test_species_mass_is_nuclear_and_charge_is_explicit():
     The drift work ``Ze v_d . dE`` does not depend on ``Z`` and the radial term of ``Q F = dF/dE + j dF/ds / (omega Z e psi')`` goes as
     ``1/Z``, so ``gamma(Z = 2) = (gamma(1) + gamma(-1)) / 2 + (gamma(1) - gamma(-1)) / 4`` (algebraic, to rounding). Zero charge
     divides by zero and is refused."""
-    assert fax.FastIons().mass_amu == pytest.approx(2.013553212, rel=1e-9)
+    assert alfvex.FastIons().mass_amu == pytest.approx(2.013553212, rel=1e-9)
     s, run = kit_run(24, 8)
-    g1, gm, g2 = (float(run(fax.FastIons(1e17 * (1 - 0.65 * s), 139e3, charge=z))) for z in (1.0, -1.0, 2.0))
+    g1, gm, g2 = (float(run(alfvex.FastIons(1e17 * (1 - 0.65 * s), 139e3, charge=z))) for z in (1.0, -1.0, 2.0))
     assert g2 == pytest.approx((g1 + gm) / 2 + (g1 - gm) / 4, rel=1e-12) and abs(g1 - gm) > 0.1 * abs(g1)
     with pytest.raises(ValueError, match="charge"):
-        fax.FastIons(charge=0.0)
+        alfvex.FastIons(charge=0.0)
     with pytest.raises(ValueError, match="charge"):
-        fax.ion_landau_damping(4e5, TAE, ITPA, HARM, 20e3, 2e19, charge=0, **AXI)
-    bulk = [fax.ion_landau_damping(4e5, TAE, ITPA, HARM, 20e3, 2e19, **AXI, **m) for m in ({}, {"mass_amu": 1.00727647})]
+        alfvex.ion_landau_damping(4e5, TAE, ITPA, HARM, 20e3, 2e19, charge=0, **AXI)
+    bulk = [alfvex.ion_landau_damping(4e5, TAE, ITPA, HARM, 20e3, 2e19, **AXI, **m) for m in ({}, {"mass_amu": 1.00727647})]
     assert bulk[0] == bulk[1]  # the bulk ions default to protons
 
 
@@ -544,7 +547,7 @@ def _field(c, s, xm, xn, nt, nz):
     """Samples ``(1, nt, nz)`` on the kernel grid and the harmonics of ``|B| = sum c cos(m t - n z) + s sin(m t - n z)``."""
     th, ze = np.meshgrid(2 * np.pi * np.arange(nt) / nt, 2 * np.pi * np.arange(nz) / nz, indexing="ij")
     field = (*(jnp.atleast_2d(jnp.asarray(a, float)) for a in (c, s)), *(jnp.asarray(a, float) for a in (xm, xn)))
-    return fax.geometry.synthesize(*field, jnp.asarray(th), jnp.asarray(ze))[0], field
+    return alfvex.geometry.synthesize(*field, jnp.asarray(th), jnp.asarray(ze))[0], field
 
 
 @pytest.mark.parametrize("p", [0.2, 0.37, 0.5])
@@ -555,7 +558,7 @@ def test_passing_boundary_maximum_on_a_helical_ridge(p):
     tolerance 1e-14 T (50 ulp of 3.15). It is never below the largest sample."""
     for nt, nz, c in ((32, 16, p * 2 * np.pi / 32), (64, 32, p * 2 * np.pi / 64), (32, 16, 1.1 + p)):
         b, field = _field([3.0, 0.15 * np.cos(c)], [0.0, 0.15 * np.sin(c)], [0, 1], [0, 1], nt, nz)
-        got = float(fax.drive._bmax(b, field)[0])
+        got = float(alfvex.drive._bmax(b, field)[0])
         assert abs(got - 3.15) < 1e-14 and got >= float(jnp.max(b))
 
 
@@ -566,17 +569,17 @@ def test_passing_boundary_maximum_is_smooth_under_a_translation():
     the sample and the one-angle Newton step."""
     m, n = np.array([0, 1, 1, 2, 0]), np.array([0, 4, 0, 4, 4])
     amp, ph = np.array([1.0, 0.08, 0.02, 0.015, 0.01]), np.array([0.0, 0.3, -0.7, 1.1, 0.4])
-    bmax = lambda d: fax.drive._bmax(*_field(amp * jnp.cos(ph + m * d), amp * jnp.sin(ph + m * d), m, n, 64, 32))[0]  # noqa: E731
+    bmax = lambda d: alfvex.drive._bmax(*_field(amp * jnp.cos(ph + m * d), amp * jnp.sin(ph + m * d), m, n, 64, 32))[0]  # noqa: E731
     d = np.linspace(0.0, 3 * 2 * np.pi / 64, 121)
     values = np.array([float(bmax(x)) for x in d])
     slopes = np.array([float(jax.grad(bmax)(x)) for x in d])
     assert np.ptp(values) < 1e-9 and np.abs(slopes).max() < 1e-9
-    flat = jax.value_and_grad(lambda c: fax.drive._bmax(*_field([c], [0.0], [0], [0], 8, 4))[0])(3.0)  # every sample ties
+    flat = jax.value_and_grad(lambda c: alfvex.drive._bmax(*_field([c], [0.0], [0], [0], 8, 4))[0])(3.0)  # every sample ties
     assert flat[0] == 3.0 and flat[1] == pytest.approx(1.0, rel=1e-12)
-    axis = fax.drive._bmax(*_field([3.0, 0.15 * np.cos(0.01)], [0.0, 0.15 * np.sin(0.01)], [0, 1], [0, 0], 64, 1))
+    axis = alfvex.drive._bmax(*_field([3.0, 0.15 * np.cos(0.01)], [0.0, 0.15 * np.sin(0.01)], [0, 1], [0, 0], 64, 1))
     assert abs(float(axis[0]) - 3.15) < 1e-14  # nzeta = 1: no zeta curvature, Newton in theta alone
     seam = [
-        fax.drive._bmax(*_field([3.0, 0.15 * np.cos(d)], [0.0, 0.15 * np.sin(d)], [0, 1], [0, 0], 64, 1))[0]
+        alfvex.drive._bmax(*_field([3.0, 0.15 * np.cos(d)], [0.0, 0.15 * np.sin(d)], [0, 1], [0, 0], 64, 1))[0]
         for d in (np.pi / 64, -np.pi / 64)
     ]
     assert abs(float(seam[0] - seam[1])) < 1e-14  # the tie of samples 63 and 0 wraps across the seam
@@ -588,7 +591,7 @@ def test_passing_boundary_maximum_falls_back_to_the_largest_sample():
     sample (memo study_fax_design, part 4.5: fallback to the sample), not NaN."""
     b = _field([0.0, np.cos(0.6 * np.pi)], [0.0, np.sin(0.6 * np.pi)], [0, 1], [0, 0], 10, 1)[0]
     field = _field([0.0, 1.0], [0.0, 0.0], [0, 1], [0, 0], 10, 1)[1]
-    assert float(fax.drive._bmax(b, field)[0]) == float(jnp.max(b))
+    assert float(alfvex.drive._bmax(b, field)[0]) == float(jnp.max(b))
 
 
 def test_growth_rate_uses_the_refined_maximum():
@@ -599,7 +602,7 @@ def test_growth_rate_uses_the_refined_maximum():
     rotated = replace(tok, bmnc=tok.bmnc.at[:, 1].multiply(np.cos(c)), bmns=tok.bmns.at[:, 1].set(tok.bmnc[:, 1] * np.sin(c)))
     run = lambda: drive(rotated, ((10, 6), (11, 6)), helical=0, nzeta=1, ntheta=64)  # noqa: E731
     with pytest.MonkeyPatch.context() as patch, jax.disable_jit():
-        patch.setattr(fax.drive, "_bmax", lambda b, field: jnp.max(b, axis=(1, 2)))
+        patch.setattr(alfvex.drive, "_bmax", lambda b, field: jnp.max(b, axis=(1, 2)))
         sampled = float(run())
     assert abs(float(run()) / sampled - 1) > 1e-7
 
@@ -607,18 +610,18 @@ def test_growth_rate_uses_the_refined_maximum():
 def curved_error(n_s):
     """Relative error of the kernel against the analytic-derivative oracle on ``n_s`` surfaces (see the test below)."""
     s, run = kit_run(n_s, 8)
-    col, m, e = s[:, None], fax.FastIons().mass_amu * AMU, 1.602176634e-19
+    col, m, e = s[:, None], alfvex.FastIons().mass_amu * AMU, 1.602176634e-19
     dens, ddens = 1e17 * jnp.exp(-3 * col), -3e17 * jnp.exp(-3 * col)
     temp, dtemp = 139e3 * (1 + 0.8 * (col - 0.25) - 0.6 * (col - 0.25) ** 2), 139e3 * (0.8 - 1.2 * (col - 0.25))
 
     def oracle(v, ions):  # F = (analytic d_s F0) / (the kernel's n'), so that the kernel's n' F is the analytic d_s F0
         fm = (m / (2 * jnp.pi * temp * e)) ** 1.5 * jnp.exp(-0.5 * m * v**2 / (temp * e))
         exact = fm * (ddens + dens * (0.5 * m * v**2 / (temp * e) - 1.5) * dtemp / temp)
-        return -fm / (temp * e), exact / fax.geometry._d_ds(dens, s)
+        return -fm / (temp * e), exact / alfvex.geometry._d_ds(dens, s)
 
-    ions = fax.FastIons(dens[:, 0], temp[:, 0])
+    ions = alfvex.FastIons(dens[:, 0], temp[:, 0])
     with pytest.MonkeyPatch.context() as patch, jax.disable_jit():
-        patch.setattr(fax.drive, "_distribution", oracle)
+        patch.setattr(alfvex.drive, "_distribution", oracle)
         reference = float(run(ions))
     return abs(float(run(ions)) / reference - 1)
 
@@ -626,7 +629,7 @@ def curved_error(n_s):
 def test_curved_profiles_converge_to_the_analytic_fixed_energy_derivative():
     """Curved ``n = 1e17 exp(-3 s)`` and ``T = 139 [1 + 0.8 (s - 1/4) - 0.6 (s - 1/4)^2]`` keV: the oracle is the kernel with the analytic
     ``d_s F0 = f_M [n' + n (E/T - 3/2) T'/T]``. The kernel takes ``n'`` and ``T'`` by the three-point derivative on the surfaces (second
-    order, ``fax.geometry._d_ds``), so the error falls by 4 from 32 to 64 surfaces (accepted 3 to 5); measured 3.7e-3 on 32."""
+    order, ``alfvex.geometry._d_ds``), so the error falls by 4 from 32 to 64 surfaces (accepted 3 to 5); measured 3.7e-3 on 32."""
     errs = [curved_error(n_s) for n_s in (32, 64)]
     assert 3 < errs[0] / errs[1] < 5
 

@@ -98,7 +98,7 @@ FAX is distributed on PyPI as `alfvex` because the name `fax` belongs to an unre
 
 Rules of the rename:
 
-- No compatibility package. A wheel that installs a top-level `fax` would collide with the unrelated distribution. Release 2.0.0 states the change in its notes and in the README: versions up to 1.2.0 are imported as `fax`, later ones as `alfvex`.
+- No compatibility package. A wheel that installs a top-level `fax` would collide with the unrelated distribution. Release 2.0.0 states the change in its notes and in the README: versions up to 1.2.1 are imported as `fax`, later ones as `alfvex`.
 - The rename is one mechanical pull request with no change of behaviour (step 0.2). It lands after the four draft pull requests that touch `src/fax` (step 0.1), so that nothing has to be rebased across it, and before any other work.
 - Historical records keep the old name: the git history, fixture provenance that cites `uwplasma/fax#9`, and release notes of past versions.
 - GitHub redirects the old repository address. The PyPI trusted publisher and the Read the Docs project do not follow a rename and are changed by the owner (step 0.3).

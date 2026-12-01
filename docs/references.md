@@ -6,7 +6,7 @@ not be checked. The sections follow the topics of the code.
 ## Continuum and gaps
 
 - D. A. Spong, R. Sanchez and A. Weller (2003), "Shear Alfvén continua in stellarators", *Phys. Plasmas* **10**, 3217.
-  [doi:10.1063/1.1590316](https://doi.org/10.1063/1.1590316). The continuum model implemented in {func}`fax.continuum`.
+  [doi:10.1063/1.1590316](https://doi.org/10.1063/1.1590316). The continuum model implemented in {func}`alfvex.continuum`.
 - Ya. I. Kolesnichenko, V. V. Lutsenko, H. Wobig, Yu. V. Yakovenko and O. P. Fesenyuk (2001), "Alfvén continuum and
   high-frequency eigenmodes in optimized stellarators", *Phys. Plasmas* **8**, 491.
   [doi:10.1063/1.1339228](https://doi.org/10.1063/1.1339228). Stellarator gap locations.
