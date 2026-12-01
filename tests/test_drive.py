@@ -356,6 +356,113 @@ def test_zow_curve_is_bracketed_by_the_passing_only_drive():
         assert 0.5 < gam / (zow * 1e3) < 0.7 and gam / 4e5 < 0.05
 
 
+def test_a_sector_mode_is_driven_as_the_standing_wave_of_its_two_travelling_components():
+    """A cosine- or sine-sector mode ``x`` of :func:`alfvex.eigenmodes` is the standing wave ``Re sum x_h exp(i(m theta - n zeta))``,
+    the sum of the travelling waves ``x / 2`` on ``(m, n)`` and ``conj(x) / 2`` on ``(-m, -n)``. In a tokamak with ``helical = 0``
+    they resonate at ``k = n`` and ``k = -n`` and share the energy ``W / 2`` each, so they do not interfere and
+    ``gamma = (gamma_+ + gamma_-) / 2`` exactly (``nzeta = 32`` resolves their ``exp(2 i n zeta)`` product). The counter-propagating
+    wave is damped by the gradient term, which changes sign with ``j``, so the standing rate is far from ``gamma_+``."""
+    tok, harm, opt = torus(), np.array([[10.0, 6.0], [11.0, 6.0]]), dict(helical=0, nzeta=32)
+    plus, minus = drive(tok, harm, **opt), drive(tok, -harm, **opt)
+    assert plus > 0 > minus
+    for phi in (MODE, -1j * MODE):  # a cosine- and a sine-sector structure
+        assert drive(tok, harm, phi=phi, standing=True, **opt) == pytest.approx((plus + minus) / 2, rel=1e-10)
+    listed = drive(tok, np.concatenate([harm, -harm[:1]]), phi=jnp.concatenate([MODE, 0 * MODE[:, :1]], 1), standing=True, **opt)
+    # (-10, -6) listed with no amplitude merges with its copy; its own sidebands widen the resonance set (8e-6 here)
+    assert listed == pytest.approx((plus + minus) / 2, rel=1e-4)
+    old = drive(tok, harm, phi=MODE, **opt)  # the travelling reading of the same structure
+    assert old == plus and abs(drive(tok, harm, standing=True, **opt) / old - 1) > 1
+
+
+def test_folded_rows_are_driven_as_the_travelling_wave_of_their_block():
+    """A tokamak list holding n = 6 and n = -6 is one block on (m, 6) and (-m', 6). ``structures`` fold a (-m', 6) unknown onto
+    the listed (m', -6) row as its conjugate: the same potential at t = 0, running backwards in time, so its drive is that of
+    another wave. :func:`alfvex.eigen.travelling` puts the row back, and the rate equals that of the block's own harmonics."""
+    from alfvex.eigen import travelling
+
+    tok, opt = torus(), dict(helical=0, nzeta=32)
+    h = np.array([[10.0, 6.0], [11.0, 6.0], [10.0, -6.0], [11.0, -6.0]])
+    block = np.array([[10.0, 6.0], [11.0, 6.0], [-10.0, 6.0], [-11.0, 6.0]])
+    ev, ref = alfvex.eigenmodes(tok, h, RHO), alfvex.eigenmodes(tok, block, RHO, parity="single")
+    np.testing.assert_allclose(ev.omega2, ref.omega2, rtol=1e-10)
+    folded = np.flatnonzero(
+        (np.abs(np.asarray(ev.structures)[..., 2:]) ** 2).sum((1, 2)) > 0.9 * (np.abs(np.asarray(ev.structures)) ** 2).sum((1, 2))
+    )
+    assert len(folded) >= 3
+    for k in folded[:: max(1, len(folded) // 3)][:3]:
+        w = float(np.sqrt(ev.omega2[k]))
+        want = drive(tok, block, phi=ref.structures[k], omega=w, **opt)
+        hh, phi = travelling(tok, h, ev.structures[k])
+        assert drive(tok, hh, phi=phi, omega=w, **opt) == pytest.approx(want, rel=1e-8)
+        assert abs(drive(tok, h, phi=ev.structures[k], omega=w, **opt) / want - 1) > 0.1  # the folded reading
+
+
+def test_a_pair_of_sector_modes_is_driven_as_a_two_mode_ledger():
+    """Plan 8.5: two modes closer than the drive couples them are one 2 x 2 problem, dc/dt = (diag(-i omega) + Gamma) c.
+    In a tokamak the cosine and sine modes of n = 6 are degenerate, so its rates are those of the two travelling waves,
+    gamma_+ on (m, 6) and gamma_- on (-m, -6), to 1e-8. With the partner moved 20% away in frequency the coupling only
+    shifts the diagonal (standing) rates by |Gamma_ab|^2 / delta omega, here below 1e-6 of them."""
+    from alfvex.drive import pair_rates
+
+    tok, h, opt = torus(), np.array([[10.0, 6.0], [11.0, 6.0]]), dict(helical=0, nzeta=32)
+    cos, sin = (alfvex.eigenmodes(tok, h, RHO, parity=p) for p in (1, -1))
+    k = len(cos.omega2) // 2
+    w = float(np.sqrt(cos.omega2[k]))
+    assert abs(np.sqrt(sin.omega2[k]) / w - 1) < 1e-10
+    x = jnp.stack([cos.structures[k], sin.structures[k]])
+    rate = lambda om, y: drive(tok, h, phi=y, omega=om, standing=True, **opt)  # noqa: E731
+    ions = alfvex.FastIons(density=1e17 * jnp.exp(-8 * S40), temperature_ev=200e3)  # as in drive()
+    ledger = lambda om: pair_rates(om, x, jnp.array([False, True]), tok, h, ions, RHO, **{**LOOSE, **opt})  # noqa: E731
+    plus, minus = drive(tok, h, phi=x[0], omega=w, **opt), drive(tok, -h, phi=jnp.conj(x[0]), omega=w, **opt)
+    np.testing.assert_allclose(np.sort(ledger(jnp.array([w, w])).rates), np.sort([minus, plus]), rtol=1e-8)
+    far = jnp.array([w, 1.2 * w])
+    diag = [rate(far[0], x[0]), rate(far[1], x[1])]
+    np.testing.assert_allclose(np.sort(ledger(far).rates), np.sort(diag), rtol=1e-6)
+
+
+def test_cluster_top_is_lipschitz_where_the_projected_matrix_is_degenerate():
+    """``top = lambda_max`` of the Hermitian 2 x 2 equals ``eigvalsh``; at Gamma_aa = Gamma_bb, Gamma_ab = 0 (an uncoupled tokamak
+    pair) ``sqrt`` of zero gave a NaN gradient; with the double ``where`` it is the finite subgradient (1/2, 1/2, 0, 0)."""
+    from alfvex.drive import _top
+
+    for a, b, re, im in ((2.0, -1.0, 0.7, 0.0), (1.0, 1.0, 0.3, -0.2), (0.5, 0.1, 0.0, 0.0)):
+        want = np.linalg.eigvalsh(np.array([[a, re + 1j * im], [re - 1j * im, b]])).max()
+        assert float(_top(a, b, re, im)) == pytest.approx(want, rel=1e-14)
+    grad = jax.grad(_top, (0, 1, 2, 3))(1.0, 1.0, 0.0, 0.0)
+    np.testing.assert_allclose(grad, [0.5, 0.5, 0.0, 0.0])
+    np.testing.assert_allclose(jax.grad(_top, (0, 1, 2, 3))(1.0, 1.0, 1e-3, 0.0), [0.5, 0.5, 1.0, 0.0], rtol=1e-12)
+
+
+def test_a_sector_pair_is_reported_as_a_set_with_smooth_cluster_quantities():
+    """Decision memo study_fax_design, part 3: the 2 x 2 rates of a pair have a square-root branch point (exceptional point,
+    EP) where the coupling |Gamma_ab| equals half the splitting, and in a tokamak Gamma_aa = Gamma_bb, so a per-mode label is a
+    tie. The pair is reported as a set (sorted, ``rates`` descending in index order, ``partner`` the other index), with the
+    largest eigenvalue of the projected power matrix ``top = mean + sqrt((Gamma_aa - Gamma_bb)^2 / 4 + |Gamma_ab|^2)`` and the
+    trace for optimizers. The degenerate n = 6 pair with the sine mode moved by hand to put the EP at fast-ion density scale
+    c = 1: every ingredient is linear in c, so ``top`` and ``trace`` are linear and their derivatives equal central differences
+    (step 2e-3 c) to 1e-6; the larger rate's derivative misses them by more than 0.1 at c = 1.001 (memo: 0.59 at 0.99 c_EP)."""
+    from alfvex.drive import pair_rates
+
+    tok, h, opt = torus(), np.array([[10.0, 6.0], [11.0, 6.0]]), dict(helical=0, nzeta=32)
+    cos, sin = (alfvex.eigenmodes(tok, h, RHO, parity=p) for p in (1, -1))
+    k = len(cos.omega2) // 2
+    w, x = float(np.sqrt(cos.omega2[k])), jnp.stack([cos.structures[k], sin.structures[k]])
+    ions = lambda c: alfvex.FastIons(density=c * 1e17 * jnp.exp(-8 * S40), temperature_ev=200e3)  # noqa: E731
+    run = lambda c, om: pair_rates(om, x, jnp.array([False, True]), tok, h, ions(c), RHO, **{**LOOSE, **opt})  # noqa: E731
+    one = run(1.0, jnp.array([w, w]))
+    assert one.partner.tolist() == [1, 0] and one.rates[0] >= one.rates[1]
+    np.testing.assert_allclose(one.top, one.rates.max(), rtol=1e-8)  # degenerate: lambda_max(Gamma) is the larger rate
+    np.testing.assert_allclose(one.trace, one.rates.sum(), rtol=1e-8)
+    om = jnp.array([w, w + 2 * float(one.top[0] - one.trace[0] / 2)])  # splitting 2 |Gamma_ab|: the EP at c = 1
+    for name in ("top", "trace", "rates"):
+        f = lambda c, name=name: getattr(run(c, om), name)[0]  # noqa: E731
+        ad, fd = float(jax.grad(f)(1.001)), float((f(1.002) - f(1.0)) / 2e-3)
+        if name == "rates":
+            assert abs(ad / fd - 1) > 0.1
+        else:
+            assert ad == pytest.approx(fd, rel=1e-6)
+
+
 # --- the kit case of the radial derivative (plan step 1.5): Koenies torus, n = 1e17 (1 - 0.65 s), two Gaussians at s = 1/4 ---
 
 ATOMIC_D = 2.01410178  # atomic deuterium mass (u): the plan's numbers of step 1.5 were measured with it

@@ -1,6 +1,7 @@
 """Continuum gates: analytic uniform-field limit, STELLGAP CTOK parity, gap formulas."""
 
 import functools
+import sys
 import warnings
 from dataclasses import replace
 from pathlib import Path
@@ -12,8 +13,9 @@ import pytest
 from netCDF4 import Dataset
 
 import alfvex
-from alfvex.continuum import MU0, generalized_eigh
+from alfvex.continuum import MU0, generalized_eigh, spectral_blocks
 from alfvex.eigen import dense, global_matrices
+from alfvex.geometry import symmetric
 
 DATA = Path(__file__).parent / "data"
 
@@ -160,7 +162,7 @@ def test_inputs_are_validated_on_the_host():
         alfvex.continuum(geo, h, rho, 8, 4)  # dm = 8 wraps onto dm = 0
     assert np.isfinite(alfvex.continuum(alfvex.circular_torus(epsilon_B=0.1), h, rho, 17, 4)).all()
     with pytest.raises(ValueError, match="aliases"):
-        alfvex.continuum(geo, [[1.0, 0.0], [1.0, 2.0]], rho, 32, 4)
+        alfvex.continuum(geo, [[1.0, 0.0], [1.0, 2.0]], rho, 32, 4, parity="single")  # by default n = 0 and 2 are separate blocks
     with pytest.raises(ValueError, match="density"):
         alfvex.continuum(geo, h, 0.0, 32, 4)
     with pytest.raises(ValueError, match="increasing"):
@@ -241,6 +243,328 @@ def test_asymmetric_geometry_is_hermitian_finite_and_differentiable(asymmetric_t
         fd = (loss(shifted(name, direction, 1e-4)) - loss(shifted(name, direction, -1e-4))) / 2e-4
         assert abs(fd) > 1e-8, name
         assert float(jnp.sum(getattr(grads, name) * direction)) == pytest.approx(float(fd), rel=1e-5), name
+
+
+def test_symmetric_geometry_is_solved_in_real_arithmetic(asymmetric_torus):
+    """A stellarator-symmetric geometry, on the host or traced, gives real matrices equal to the complex assembly."""
+    from alfvex.continuum import _continuum_matrices
+    from alfvex.eigen import _global_matrices
+
+    geo, h, rho = alfvex.circular_torus(s=jnp.linspace(0.1, 0.9, 9), iota=0.4, epsilon_B=0.05), alfvex.mode_family(1, 3), 3.4e-8
+    assert symmetric(geo) and not symmetric(asymmetric_torus)
+    grid = alfvex.surface_grid(geo, 16, 8)
+    cases = (
+        (lambda g: alfvex.continuum_matrices(g, h, rho, 16, 8), _continuum_matrices(geo, grid, h, rho, None, 5 / 3, 1)),
+        (lambda g: global_matrices(g, h, rho, 16, 8), _global_matrices(geo, grid, h, rho, False, 1)),
+    )
+    for f, complex_path in cases:
+        assert all(a.dtype == jnp.complex128 for a in jax.tree_util.tree_leaves(complex_path))
+        for got in (f(geo), jax.jit(f)(geo)):
+            assert all(a.dtype == jnp.float64 for a in jax.tree_util.tree_leaves(got))
+            for a, b in zip(jax.tree_util.tree_leaves(got), jax.tree_util.tree_leaves(complex_path), strict=True):
+                np.testing.assert_allclose(a, b, atol=1e-15 * float(jnp.abs(b).max()))
+    modes = lambda g, **t: alfvex.eigenmodes(g, h, rho, ntheta=16, nzeta=8, **t).omega2  # noqa: E731
+    for target in ({}, {"target_hz": 2e5, "count": 4}):
+        np.testing.assert_allclose(modes(geo, **target), jax.jit(lambda g, t=target: modes(g, **t))(geo), rtol=1e-11)
+
+
+def test_parity_sectors_on_a_traced_geometry(asymmetric_torus):
+    """Symmetry is a static fact of the geometry, so a traced symmetric geometry keeps its sectors and an asymmetric one is refused."""
+    geo, h, rho = alfvex.circular_torus(s=jnp.linspace(0.1, 0.9, 9), iota=0.4, epsilon_B=0.05), alfvex.mode_family(1, 3), 3.4e-8
+    assert alfvex.continuum(geo, h, rho, 16, 8, parity=1).shape == (9, 4)
+    for f in (lambda g: alfvex.continuum(g, h, rho, 16, 8, parity=1), lambda g: global_matrices(g, h, rho, 16, 8, parity=-1)):
+        for a, b in zip(jax.tree_util.tree_leaves(f(geo)), jax.tree_util.tree_leaves(jax.jit(f)(geo)), strict=True):
+            np.testing.assert_allclose(a, b, rtol=1e-12, atol=1e-15 * float(jnp.abs(a).max()))
+        with pytest.raises(ValueError, match="stellarator-symmetric"):
+            jax.jit(f)(asymmetric_torus)
+
+
+def test_traced_geometry_keeps_the_symmetry_facts_of_its_constructor():
+    """The facts that choose the real path, the coupled families and the one-period average are static fields set by each
+    constructor, so eager and compiled calls agree; ``dataclasses.replace`` under ``jax.jit`` cannot inherit facts its new
+    arrays may break. The ``nfp = 1`` field with an ``n = 1`` harmonic of ``R`` and ``Z`` is three-dimensional: ``n = 0``
+    and ``n = 1`` couple, so the default basis is one self-conjugate family: 6 cosine and 6 sine branches per surface."""
+    from alfvex.geometry import field_period
+
+    s, h, rho = jnp.linspace(0.1, 0.9, 9), alfvex.mode_family((0, 1), 3, 1), 3.4e-8
+    torus = alfvex.circular_torus(s=s, iota=0.4, epsilon_B=0.1)
+    helical = replace(torus, xn=torus.xn.at[2].set(1.0))
+    facts = lambda g: (g.axisymmetric, g.stellsym, g.nfp_periodic)  # noqa: E731
+    assert facts(torus) == (True, True, True) and facts(helical) == (False, True, True)
+    assert facts(replace(helical, nfp=2)) == (False, True, False) and not replace(torus, bmns=torus.bmnc).stellsym
+    eager, compiled = alfvex.continuum(helical, h, rho, 16, 8), jax.jit(lambda g: alfvex.continuum(g, h, rho, 16, 8))(helical)
+    assert eager.shape == compiled.shape == (9, 12)
+    np.testing.assert_allclose(compiled, eager, rtol=1e-12)
+    modes = lambda g: alfvex.eigenmodes(g, h, rho, ntheta=16, nzeta=8).omega2  # noqa: E731
+    np.testing.assert_allclose(jax.jit(modes)(helical), modes(helical), rtol=1e-10)
+    added = lambda g, **p: alfvex.continuum(replace(g, bmns=g.bmns.at[:, 1].add(5e-3)), h, rho, 16, 8, **p)  # noqa: E731
+    assert added(torus).shape == (9, 9)  # eager: n = 0 on both signs (6) and n = 1 alone (3)
+    with pytest.raises(ValueError, match="axisymmetry"):  # traced replace: unknown axisymmetry would decide the blocks
+        jax.jit(added)(torus)
+    single = lambda g: added(g, parity="single")  # noqa: E731
+    np.testing.assert_allclose(jax.jit(single)(torus), single(torus), rtol=1e-12)  # no stale stellsym under jit
+    zeta_points = lambda f, g: jax.jit(lambda g: alfvex.surface_grid(f(g), 16, 8, field_period(f(g), 8)).B)(g).shape[-1]  # noqa: E731
+    two = lambda g: replace(g, nfp=2)  # noqa: E731
+    assert zeta_points(lambda g: g, two(torus)) == 4 and zeta_points(two, torus) == zeta_points(two, helical) == 8  # unknown: full turn
+    for f in (lambda g: field_period(two(g), 8), lambda g: zeta_points(lambda x: x, two(g))):
+        with pytest.raises(ValueError, match="multiple of nfp"):
+            f(helical)
+
+
+def test_constructors_state_the_facts_under_jit():
+    """Inside ``jax.jit`` every array of a constructor is traced; the facts come from its host inputs or are stated, so they
+    equal the eager ones, and the design path (``from_booz_xform``) can solve a parity sector."""
+    from alfvex.geometry import Geometry, field_period, from_booz_xform
+
+    s, h, rho = jnp.linspace(0.1, 0.9, 9), alfvex.mode_family((0, 1), 3, 1), 3.4e-8
+    facts = lambda g: (g.axisymmetric, g.stellsym, g.nfp_periodic)  # noqa: E731
+    torus = lambda e, nfp=1: alfvex.circular_torus(s=s, iota=0.4, epsilon_B=e, nfp=nfp)  # noqa: E731
+    raw = {k: np.asarray(getattr(torus(0.1), k)) for k in ("s", "xm", "xn", "bmnc", "rmnc", "zmns", "gmnc", "iota", "G", "I")}
+    out = {"ixm_b": raw["xm"], "ixn_b": raw["xn"], "iota_b": raw["iota"], "bvco_b": raw["G"], "buco_b": raw["I"]}
+    out.update({f"{k}_b": raw[k] for k in ("bmnc", "rmnc", "zmns", "gmnc")})
+    builders = (  # host inputs inside jit, as in the design path where vmex gives NumPy mode lists
+        lambda: torus(jnp.asarray(0.1)),
+        lambda: Geometry.from_arrays(1, **raw),
+        lambda: from_booz_xform(out, s, 1),
+        lambda: from_booz_xform({**out, "bmns_b": jnp.zeros_like(out["bmnc_b"])}, s, 1, stellsym=True, axisymmetric=True),
+    )
+    for build in builders:
+        assert facts(jax.jit(build)()) == facts(build()) == (True, True, True)
+    groups = lambda e: tuple(map(tuple, alfvex.mode_families(torus(e), h)))  # noqa: E731
+    assert groups(0.1) == ((0, 1, 2), (3, 4, 5))  # axisymmetric: one family per n
+    assert jax.jit(lambda e: jnp.asarray([len(g) for g in groups(e)]))(0.1).tolist() == [3, 3]
+    period = jax.jit(lambda e: alfvex.surface_grid(torus(e, 2), 16, 8, field_period(torus(e, 2), 8)).B)(0.1)
+    assert period.shape[-1] == 4  # nfp_periodic stated by circular_torus
+    sector = lambda e: alfvex.continuum(torus(e), h, rho, 16, 8, parity=1)[:, 0].sum()  # noqa: E731
+    fd = (sector(0.1 + 1e-5) - sector(0.1 - 1e-5)) / 2e-5
+    for grad in (jax.grad(sector), jax.jit(jax.grad(sector))):
+        assert float(grad(0.1)) == pytest.approx(float(fd), rel=1e-6)
+    np.testing.assert_allclose(jax.vmap(sector)(jnp.array([0.05, 0.1])), [sector(0.05), sector(0.1)], rtol=1e-12)
+    design = lambda o: alfvex.continuum(from_booz_xform(o, s, 1), h, rho, 16, 8, parity=1)  # noqa: E731
+    np.testing.assert_allclose(jax.jit(design)(out), design(out), rtol=1e-12)
+
+
+def test_a_stated_fact_must_agree_with_concrete_arrays():
+    """A fact stated to a constructor is trusted only where the arrays are traced; on the host it must equal the computed one,
+    otherwise a compiled call would solve a different problem from the eager one (a sine harmonic of |B| on the real path)."""
+    g = alfvex.circular_torus(s=jnp.linspace(0.1, 0.9, 3), iota=0.4, epsilon_B=0.1)
+    arrays = {k: getattr(g, k) for k in ("s", "xm", "xn", "bmnc", "rmnc", "zmns", "gmnc", "iota", "G", "I")}
+    assert alfvex.Geometry.from_arrays(1, **arrays, stellsym=True).stellsym
+    with pytest.raises(ValueError, match="stellsym=True contradicts"):
+        alfvex.Geometry.from_arrays(1, **arrays, bmns=0.01 * g.bmnc, stellsym=True)
+    with pytest.raises(ValueError, match="axisymmetric=False contradicts"):
+        alfvex.Geometry.from_arrays(1, **arrays, axisymmetric=False)
+
+
+def test_symmetry_facts_use_one_tolerance_and_a_wrong_traced_fact_gives_nan():
+    """One rule for every symmetry fact: asymmetric harmonics below 1e-9 of the largest symmetric harmonic of the same table
+    count as zero. Treating such a field as symmetric errs by about 1.3e3 eps^2 (decision memo study_fax_design, part 2),
+    so rounding at 1e-12 is symmetric on the host, for a stated fact and under ``jax.jit``; at 1e-6 the host fact is False,
+    a stated True is refused on the host and gives NaN under trace instead of a silent error."""
+    g = alfvex.circular_torus(s=jnp.linspace(0.1, 0.9, 3), iota=0.4, epsilon_B=0.1)
+    arrays = {k: getattr(g, k) for k in ("s", "xm", "xn", "bmnc", "rmnc", "zmns", "gmnc", "iota", "G", "I")}
+    h, rho = alfvex.mode_family(1, 3), 1e-7
+    build = lambda e, **facts: alfvex.Geometry.from_arrays(1, **arrays, bmns=e * g.bmnc, **facts)  # noqa: E731
+    assert build(1e-12).stellsym and build(1e-12, stellsym=True).stellsym
+    assert not build(1e-6).stellsym
+    with pytest.raises(ValueError, match="stellsym=True contradicts"):
+        build(1e-6, stellsym=True)
+    sector = lambda e: alfvex.continuum(build(e, stellsym=True, axisymmetric=True), h, rho, 16, 8, parity=1)  # noqa: E731
+    np.testing.assert_allclose(jax.jit(sector)(1e-12), alfvex.continuum(build(1e-12), h, rho, 16, 8, parity=1), rtol=1e-10)
+    assert np.isnan(np.asarray(jax.jit(sector)(1e-6))).all()
+    assert np.isnan(np.asarray(jax.jit(jax.grad(lambda e: sector(e).sum()))(1e-6)))
+    pad = lambda a, col: jnp.concatenate([a, col[:, None]], 1)  # noqa: E731 - one more harmonic, (m, n) = (1, 1)
+    tilted = lambda e: alfvex.Geometry.from_arrays(  # noqa: E731 - |B| of the (1, 1) harmonic e bmnc_0: not axisymmetric
+        1,
+        **{
+            **{k: v for k, v in arrays.items() if k not in ("xm", "xn", "bmnc")},
+            **{k: pad(arrays[k], 0 * g.s) for k in ("rmnc", "zmns", "gmnc")},
+        },
+        xm=jnp.append(g.xm, 1.0),
+        xn=jnp.append(g.xn, 1.0),
+        bmnc=pad(g.bmnc, e * g.bmnc[:, 0]),
+        axisymmetric=True,
+    )
+    axi = lambda e: alfvex.continuum(tilted(e), h, rho, 16, 8, parity=1)  # noqa: E731
+    assert np.isfinite(np.asarray(jax.jit(axi)(1e-12))).all() and np.isnan(np.asarray(jax.jit(axi)(1e-6))).all()
+
+
+def test_one_period_average_is_refused_when_a_toroidal_number_is_not_a_multiple_of_nfp():
+    """``nfp = 2`` with an ``n = 1`` harmonic of ``R`` and ``Z``: the field has no half-turn period, so the averages over one
+    period drop the ``dn = 1`` couplings. The host refuses the inconsistent geometry; a traced ``xn`` cannot be checked and
+    gets the full turn."""
+    from alfvex.continuum import _continuum_matrices
+    from alfvex.eigen import _global_matrices
+    from alfvex.geometry import field_period, surface_grid
+
+    geo = alfvex.circular_torus(s=jnp.linspace(0.1, 0.9, 9), iota=0.4, epsilon_B=0.1, nfp=2)
+    helical, h, rho = replace(geo, xn=geo.xn.at[2].set(1.0)), alfvex.mode_family((0, 1), 3, 1), 3.4e-8
+    assert field_period(geo, 8) == 2 and field_period(geo, 7) == 1
+    full, half = surface_grid(helical, 16, 8), surface_grid(helical, 16, 8, 2)
+    ref = _continuum_matrices(helical, full, h, rho, None, 5 / 3, 1)
+    wrong = _continuum_matrices(helical, half, h, rho, None, 5 / 3, 2)
+    assert jnp.abs(wrong[0] - ref[0]).max() > 1e-3 * jnp.abs(ref[0]).max()  # the half-turn average is wrong here
+    cases = (
+        (lambda g: alfvex.continuum_matrices(g, h, rho, 16, 8), ref),
+        (lambda g: global_matrices(g, h, rho, 16, 8), _global_matrices(helical, full, h, rho, False, 1)),
+    )
+    for f, want in cases:
+        for run in (f, jax.jit(f)):  # the static nfp_periodic refuses the traced call too
+            with pytest.raises(ValueError, match="multiple of nfp"):
+                run(helical)
+        traced_xn = lambda x, f=f: f(replace(helical, xn=x))  # noqa: E731 - a traced xn cannot be checked: full turn
+        for a, b in zip(jax.tree_util.tree_leaves(jax.jit(traced_xn)(helical.xn)), jax.tree_util.tree_leaves(want), strict=True):
+            np.testing.assert_allclose(a, b, atol=1e-12 * float(jnp.abs(b).max()))
+    for nzeta in (8, 7):
+        with pytest.raises(ValueError, match="multiple of nfp"):
+            field_period(helical, nzeta)
+
+
+def test_default_basis_is_both_signs_split_into_independent_blocks(asymmetric_torus):
+    """n = 0 in a tokamak couples (m, 0) to (-m', 0): the default is the cos and sin sectors (symmetric geometry) or one
+    complex pencil on both signs (asymmetric or traced), the spectrum of the two-sign list either way; n != 0 is unchanged."""
+    sym = alfvex.circular_torus(s=jnp.linspace(0.1, 0.9, 9), iota=0.4, epsilon_B=0.1)
+    h, both, rho = alfvex.mode_family(0, 4, 1), np.concatenate([alfvex.mode_family(0, 4, 1), -alfvex.mode_family(0, 4, 1)]), 3.4e-8
+    assert [(b.parity, len(b.rows)) for b in spectral_blocks(sym, h)] == [(1, 4), (-1, 4)]
+    assert [(b.parity, len(b.rows)) for b in spectral_blocks(asymmetric_torus, h)] == [(None, 8)]
+    assert [b.parity for b in spectral_blocks(sym, alfvex.mode_family(1, 4))] == [None]  # n != 0 alone: the single-sign list
+    pair = spectral_blocks(sym, alfvex.mode_family((1, -1), 3))  # n = 1 with n = -1: one pencil, (0, -1) is (0, 1) conjugated
+    assert [(b.parity, len(b.rows), int((b.sign < 0).sum())) for b in pair] == [(None, 7, 3)]
+    for geo in (sym, asymmetric_torus):
+        two = alfvex.continuum(geo, both, rho, parity="single")
+        np.testing.assert_allclose(alfvex.continuum(geo, h, rho), two, rtol=1e-10)
+        np.testing.assert_allclose(jax.jit(lambda g: alfvex.continuum(g, h, rho))(geo), two, rtol=1e-10)  # traced: one pencil
+        assert np.abs(alfvex.continuum(geo, h, rho, parity="single")[:, :4] - two[:, ::2]).max() > 1e-3 * two.max()
+        ref = alfvex.eigenmodes(geo, both, rho, parity="single")
+        full = alfvex.eigenmodes(geo, h, rho)
+        np.testing.assert_allclose(full.omega2, ref.omega2, rtol=1e-10)
+        mid = float(np.median(ref.frequencies_hz))
+        near = alfvex.eigenmodes(geo, h, rho, target_hz=mid, count=6)
+        np.testing.assert_allclose(near.omega2, np.sort(ref.omega2[np.argsort(np.abs(ref.omega2 - (2 * np.pi * mid) ** 2))[:6]]), rtol=1e-9)
+        assert near.status.converged and full.structures.shape == (len(ref.omega2), 9, 4)
+        F, G = (dense(A) for A in global_matrices(geo, both, rho))  # every mode, mapped to the listed harmonics,
+        y = np.concatenate([full.structures, np.conj(full.structures)], -1).reshape(len(full.omega2), -1)  # is an eigenvector
+        r = np.linalg.norm(y @ F.T - full.omega2[:, None] * (y @ G.T), axis=1) / np.linalg.norm(y @ F.T, axis=1)
+        assert r.max() < 1e-8
+    f = lambda r, g=sym: alfvex.frequency_hz(g, h, r, 2, 3)  # noqa: E731
+    np.testing.assert_allclose(jax.grad(f)(rho), -f(rho) / (2 * rho), rtol=1e-8)
+    loss = lambda e: alfvex.frequency_hz(alfvex.circular_torus(s=jnp.linspace(0.1, 0.9, 9), iota=0.4, epsilon_B=e), h, rho, 2, 3)  # noqa: E731
+    assert jax.grad(loss)(0.1) == pytest.approx((loss(0.1 + 1e-5) - loss(0.1 - 1e-5)) / 2e-5, rel=1e-5)
+
+
+def test_unknown_axisymmetry_refuses_a_toroidal_family_under_jit():
+    """With nfp = 1 axisymmetry decides whether (m, n) couples to (-m', -n) through (m + m', 2 n): eagerly a tokamak n = 1 list
+    is one block of 4 branches, a three-dimensional field would give 8. A geometry rebuilt inside ``jax.jit`` does not know
+    which, so the default basis is refused (as for several |n|); an n = 0 list does not depend on it and is solved."""
+    geo, rho = alfvex.circular_torus(s=jnp.linspace(0.1, 0.9, 9), iota=0.4, epsilon_B=0.1), 3.4e-8
+    for h, ok in ((alfvex.mode_family(1, 3), False), (alfvex.mode_family(0, 3, 1), True)):
+        f = lambda b, h=h: alfvex.continuum(replace(geo, bmnc=b), h, rho, 16, 8)  # noqa: E731
+        if ok:
+            np.testing.assert_allclose(jax.jit(f)(geo.bmnc), f(geo.bmnc), rtol=1e-12)
+        else:
+            assert f(geo.bmnc).shape == (9, 4)
+            with pytest.raises(ValueError, match="axisymmetry"):
+                jax.jit(f)(geo.bmnc)
+
+
+def test_count_above_the_basis_size_raises():
+    """A targeted solve asks for at most as many modes as the basis has unknowns (surfaces x harmonics, summed over the
+    blocks), as for one pencil: 9 x 4 in each sector of the n = 0 family, 9 x 4 for the single n = 1 family."""
+    geo, rho = alfvex.circular_torus(s=jnp.linspace(0.1, 0.9, 9), iota=0.4, epsilon_B=0.1), 3.4e-8
+    for h, size in ((alfvex.mode_family(0, 4, 1), 72), (alfvex.mode_family(1, 3), 36)):
+        with pytest.raises(ValueError, match="count"):
+            alfvex.eigenmodes(geo, h, rho, target_hz=2e5, count=size + 1)
+
+
+def stellarator(nfp, epsilon_B=0.1, sine=0.0):
+    """Circular torus whose ``m = 2`` harmonic of ``|B|``, ``R`` and ``Z`` turns into ``(2, nfp)``: a stellarator-symmetric
+    three-dimensional field, or an asymmetric one with a ``sin(theta)`` harmonic of ``|B|`` of amplitude ``sine`` (T)."""
+    g = alfvex.circular_torus(s=jnp.linspace(0.1, 0.9, 9), iota=0.4, epsilon_B=epsilon_B, nfp=nfp)
+    return replace(g, xn=g.xn.at[2].set(nfp), bmnc=g.bmnc.at[:, 2].set(-0.2 * g.s), bmns=g.bmns.at[:, 1].set(sine))
+
+
+def test_sectors_give_the_full_basis_and_an_asymmetric_field_takes_the_complex_path():
+    """N = 1 at nfp = 2 is self-conjugate: on a symmetric field the cosine and sine sectors together are the spectrum of the
+    two-sign list (theory, section 2) to 1e-10. A sine harmonic of |B| (1e-2 T) breaks the symmetry: the default is then one
+    complex pencil on both signs, again the two-sign spectrum, and it differs from the sector solve of the symmetric field."""
+    h, rho = alfvex.mode_family((1, 3), 3), 3.4e-8
+    both, sym, asym = np.concatenate([h, -h]), stellarator(2), stellarator(2, sine=1e-2)
+    full = alfvex.continuum(sym, both, rho, 16, 16, parity="single")
+    sectors = np.sort(np.concatenate([alfvex.continuum(sym, h, rho, 16, 16, parity=p) for p in (1, -1)], 1), 1)
+    np.testing.assert_allclose(sectors, full, rtol=1e-10)
+    np.testing.assert_allclose(alfvex.continuum(sym, h, rho, 16, 16), full, rtol=1e-10)
+    assert [(b.parity, len(b.rows)) for b in spectral_blocks(asym, h)] == [(None, 16)]
+    complex_path = alfvex.continuum(asym, h, rho, 16, 16)
+    np.testing.assert_allclose(complex_path, alfvex.continuum(asym, both, rho, 16, 16, parity="single"), rtol=1e-10)
+    assert np.abs(complex_path / full - 1).max() > 1e-5
+    with pytest.raises(ValueError, match="stellarator-symmetric"):
+        alfvex.continuum(asym, h, rho, 16, 16, parity=1)
+
+
+def test_completion_leaves_a_family_that_is_not_self_conjugate_unchanged():
+    """N = 1 at nfp = 5 has 2 N != 0 (mod 5): (m, n) never couples to (-m', -n'), so the default basis is the list as given
+    and the two-sign list only doubles every branch (theory, section 2), to 1e-12. The 40-point grid is one period of
+    8 points; a 32-point full turn aliases the products with the (2, 5) harmonic at 2e-7."""
+    h, rho = alfvex.mode_family((1, 6, -4), 3), 3.4e-8
+    geo = stellarator(5)
+    single = alfvex.continuum(geo, h, rho, 16, 40, parity="single")
+    np.testing.assert_allclose(alfvex.continuum(geo, h, rho, 16, 40), single, rtol=1e-12)
+    doubled = alfvex.continuum(geo, np.concatenate([h, -h]), rho, 16, 40, parity="single")
+    for copy in (doubled[:, ::2], doubled[:, 1::2]):
+        np.testing.assert_allclose(copy, single, rtol=1e-12)
+
+
+@pytest.mark.parametrize("sine, parity", [(0.0, 1), (0.0, -1), (0.0, None), (1e-3, None)])
+def test_dense_and_targeted_values_and_reverse_derivatives_agree(sine, parity):
+    """The real path in each sector, both sectors merged, and the complex two-sign pencil of an asymmetric field: the
+    targeted solve of the most isolated interior eigenvalue equals the dense one, and so does its reverse-mode derivative in
+    epsilon_B (both exact first derivatives of one simple eigenvalue)."""
+    h, rho, grid = alfvex.mode_family((1, 3), 3), 3.4e-8, dict(ntheta=16, nzeta=16, parity=parity)
+    w2 = np.asarray(alfvex.eigenmodes(stellarator(2, sine=sine), h, rho, **grid).omega2)
+    k = 1 + int(np.argmax(np.minimum(np.diff(w2)[:-1], np.diff(w2)[1:])[: len(w2) // 2]))
+    target = float(np.sqrt(w2[k] + 0.1 * (w2[k + 1] - w2[k])) / (2 * np.pi))  # off the eigenvalue: the shift stays regular
+    dense_f = lambda e: alfvex.frequency_hz(stellarator(2, e, sine), h, rho, k, k + 1, **grid)  # noqa: E731
+    near_f = lambda e: alfvex.frequency_hz(stellarator(2, e, sine), h, rho, 0, 1, target_hz=target, count=1, **grid)  # noqa: E731
+    assert near_f(0.1) == pytest.approx(dense_f(0.1), rel=1e-10)
+    assert jax.grad(near_f)(0.1) == pytest.approx(jax.grad(dense_f)(0.1), rel=1e-7)
+
+
+def test_default_angle_grid_is_the_smallest_unaliased_one():
+    """``<f exp(i dm theta)>`` on N points aliases dm with dm - N, so the grid needs N > 2 max|dm| (theory, section 2). The
+    default is the smallest even such grid, at least 32: m = 1..20 on both signs spans 40, so 82 x 32; the same explicit
+    grid gives the same branches, and the 1.2.0 default of 32 is refused."""
+    geo, h, rho = alfvex.circular_torus(s=jnp.linspace(0.1, 0.9, 5), iota=0.4, epsilon_B=0.1), alfvex.mode_family(0, 20, 1), 3.4e-8
+    np.testing.assert_allclose(alfvex.continuum(geo, h, rho), alfvex.continuum(geo, h, rho, 82, 32), rtol=1e-12)
+    for f in (lambda g: alfvex.continuum(g, h, rho, 32), jax.jit(lambda g: alfvex.continuum(g, h, rho, 32))):
+        with pytest.raises(ValueError, match="ntheta=32 aliases"):  # also under jax.jit
+            f(geo)
+    modes = alfvex.eigenmodes(geo, h, rho)
+    np.testing.assert_allclose(modes.omega2, alfvex.eigenmodes(geo, h, rho, ntheta=82, nzeta=32).omega2, rtol=1e-10)
+
+
+def test_default_toroidal_grid_holds_whole_field_periods(monkeypatch):
+    """The default ``nzeta`` is a multiple of ``nfp``, so the averages run over one field period (``field_period``): at
+    ``nfp = 5`` the 32-point minimum becomes 40, 8 points per period, and the result is that of the explicit 40-point grid."""
+    geo, h, rho = alfvex.circular_torus(s=jnp.linspace(0.1, 0.9, 5), iota=0.4, epsilon_B=0.1, nfp=5), alfvex.mode_family(5, 4, 1), 3.4e-8
+    module, seen = sys.modules["alfvex.continuum"], []
+    sample = module.surface_grid
+    monkeypatch.setattr(module, "surface_grid", lambda g, t, z, p=1: seen.append((t, z, p)) or sample(g, t, z, p))
+    np.testing.assert_allclose(alfvex.continuum(geo, h, rho), alfvex.continuum(geo, h, rho, 32, 40), rtol=1e-12)
+    assert seen[0] == (32, 40, 5)
+
+
+def test_continuum_vanishes_at_the_rational_surface_and_families_match_a_full_torus_solve():
+    """Spong et al. (2003): every row of the continuum stiffness carries ``m iota - n``, so at ``m iota = n`` (here (5, 2) at
+    iota = 0.4) the spectrum has an exact zero on every surface, and none at iota = 0.41. The families ``n mod nfp`` do not
+    couple: their blocks give the spectrum of one full-torus solve of every listed harmonic on both signs (33 toroidal
+    points, not a multiple of nfp, so the whole turn), to 1e-12."""
+    rho, h = 3.4e-8, alfvex.mode_family((0, 2), 6, 1)
+    f = np.asarray(alfvex.continuum(stellarator(2), h, rho))
+    off = alfvex.circular_torus(s=jnp.linspace(0.1, 0.9, 9), iota=0.41, epsilon_B=0.1, nfp=2)
+    assert (f.min(1) < 1e-6 * f.max()).all() and (np.asarray(alfvex.continuum(off, h, rho)).min(1) > 1e-2 * f.max()).all()
+    h = alfvex.mode_family((0, 1, 2, 3), 3, 1)
+    full = alfvex.continuum(stellarator(2), np.unique(np.concatenate([h, -h]), axis=0), rho, 32, 33, parity="single")
+    np.testing.assert_allclose(alfvex.continuum(stellarator(2), h, rho, 32, 32), full, rtol=1e-12)
 
 
 def test_booz_xform_output_dictionary_matches_the_file_reader():

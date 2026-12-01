@@ -38,8 +38,19 @@ import jax.numpy as jnp
 import numpy as np
 import solvax
 
-from .continuum import MU0, angle_mean, check_modes, generalized_eigh, scale
-from .geometry import Geometry, _d_ds, check, surface_grid
+from .continuum import (
+    MU0,
+    angle_mean,
+    block_matrices,
+    check_modes,
+    generalized_eigh,
+    grid_size,
+    on_rows,
+    parity_basis,
+    scale,
+    spectral_blocks,
+)
+from .geometry import Geometry, _d_ds, check, fact_guard, field_period, surface_grid, symmetric
 
 
 class Blocks(NamedTuple):
@@ -78,33 +89,49 @@ class Eigenmodes(NamedTuple):
 
 
 def global_matrices(
-    geo: Geometry, harmonics: Any, density: Any, ntheta: int = 32, nzeta: int = 32, finite_beta: bool = False
+    geo: Geometry,
+    harmonics: Any,
+    density: Any,
+    ntheta: int | None = None,
+    nzeta: int | None = None,
+    finite_beta: bool = False,
+    parity: int | None = None,
 ) -> tuple[Blocks, Blocks]:
-    """Bending ``F`` and inertia ``G`` (``w^2`` in rad^2/s^2); surfaces must lie strictly inside ``(0, 1)``.
+    """Bending ``F`` and inertia ``G`` (``w^2`` in rad^2/s^2); surfaces must lie strictly inside ``(0, 1)``. ``ntheta`` and
+    ``nzeta`` default to the smallest unaliased grid, at least 32 (:func:`alfvex.continuum.grid_size`).
 
     ``finite_beta`` (restricted, experimental: no sound or full-MHD claim) adds the Hermitian parts of the ``J_par`` (kink)
     and pressure-curvature terms of ``delta W`` (see :func:`equilibrium_currents` and ``docs/theory.md``, section 4)::
 
         int sigma b.(grad phi~* x grad u) dV - 2 mu0 int (b x grad phi.grad p)(b x grad phi~*.kappa) / B^2 dV.
+
+    ``parity`` (``1`` cos, ``-1`` sin, stellarator-symmetric geometry only) solves one real sector of the potential on
+    ``(m, n)`` and ``(-m, -n)``, see :func:`alfvex.continuum.parity_basis`; ``-1`` is AE3D's sine basis.
     """
     h = jnp.asarray(harmonics, dtype=float)
     check_modes(geo, h, density)
     check(jnp.all((geo.s > 0) & (geo.s < 1)), "surfaces must lie strictly inside (0, 1)")
-    return _global_matrices(geo, surface_grid(geo, ntheta, nzeta), h, density, finite_beta)
+    h, project = parity_basis(geo, h, parity)
+    ntheta, nzeta = grid_size(harmonics, ntheta, nzeta, parity, geo.nfp)
+    period = field_period(geo, nzeta)
+    F, G = _global_matrices(geo, surface_grid(geo, ntheta, nzeta, period), h, density, finite_beta, period)
+    if (guard := fact_guard(geo)) is not None:
+        F, G = jax.tree_util.tree_map(lambda A: A * guard, (F, G))
+    return jax.tree_util.tree_map(project, (F, G)) if symmetric(geo) else (F, G)
 
 
-@partial(jax.jit, static_argnums=4)
-def _global_matrices(geo: Geometry, g: Any, h: jax.Array, density: Any, finite_beta: bool) -> tuple[Blocks, Blocks]:
+@partial(jax.jit, static_argnums=(4, 5))
+def _global_matrices(geo: Geometry, g: Any, h: jax.Array, density: Any, finite_beta: bool, period: int) -> tuple[Blocks, Blocks]:
     D, (iota_s, D_s) = geo.G + geo.iota * geo.I, _d_ds(jnp.stack([geo.iota, geo.G + geo.iota * geo.I], 1), geo.s).T
     inertia, bending = _modes(g, geo.iota, iota_s, D, D_s, h)
     r = lambda a: a[:, None, None, None]  # noqa: E731 - per-surface value -> (S, 1, T, Z)
     rho = jnp.broadcast_to(jnp.asarray(density, dtype=float), geo.s.shape)
     volume = jnp.abs(g.sqrt_g)
     pairs = ((volume, bending), (r(MU0 * rho)[:, 0] * volume / g.B**2, inertia))
-    F, G = (_assemble(geo.s, h[:, 0] == 0, *_coefficients(h, g.metric, w, x)) for w, x in pairs)
+    F, G = (_assemble(geo.s, h[:, 0] == 0, *_coefficients(h, g.metric, w, x, period=period)) for w, x in pairs)
     if not finite_beta:
         return F, G
-    p_s, B_s, sigma = equilibrium_currents(geo, g)
+    p_s, B_s, sigma = equilibrium_currents(geo, g, period)
     Bc = jnp.stack([B_s, *(jnp.broadcast_to(r(a)[:, 0], B_s.shape) for a in (geo.I, geo.G))], -1)  # (B_s, I, G)
     eps = jnp.array([[[0, 0, 0], [0, 0, 1], [0, -1, 0]], [[0, 0, -1], [0, 0, 0], [1, 0, 0]], [[0, 1, 0], [-1, 0, 0], [0, 0, 0]]])
     cross = jnp.einsum("ijk,...k->...ij", eps, Bc)  # a.cross.c = Bc.(a x c)
@@ -118,7 +145,7 @@ def _global_matrices(geo: Geometry, g: Any, h: jax.Array, density: Any, finite_b
         (outer, -2 * r(p_s)[:, 0] * volume / (g.B**4 * g.sqrt_g**2), inertia, inertia),
     )
     for tensor, w, x, y in terms:
-        F = jax.tree_util.tree_map(jnp.add, F, _assemble(geo.s, h[:, 0] == 0, *_coefficients(h, tensor, w, x, y)))
+        F = jax.tree_util.tree_map(jnp.add, F, _assemble(geo.s, h[:, 0] == 0, *_coefficients(h, tensor, w, x, y, period)))
     return F, G
 
 
@@ -143,21 +170,21 @@ def _modes(g: Any, iota: jax.Array, iota_s: jax.Array, D: jax.Array, D_s: jax.Ar
     return inertia, bending
 
 
-def equilibrium_currents(geo: Geometry, g: Any) -> tuple[jax.Array, jax.Array, jax.Array]:
+def equilibrium_currents(geo: Geometry, g: Any, period: int = 1) -> tuple[jax.Array, jax.Array, jax.Array]:
     """``mu0 dp/ds``, covariant ``B_s`` and ``sigma = mu0 J.B / B^2`` from Boozer force balance.
 
     The radial force balance ``(i d_theta + d_zeta) B_s = G' + iota I' + mu0 p' (G + iota I) / B^2``
     fixes ``mu0 p'`` by solvability (its surface average) and ``B_s`` (Pfirsch-Schlueter) by
     inverting ``i (iota m + n)`` in Fourier space, skipping resonant harmonics. Then
     ``sigma = [I (d_zeta B_s - G') - G (d_theta B_s - I')] / (sqrt(g) B^2)``. ``g`` is a
-    :class:`~alfvex.geometry.SurfaceGrid` of ``geo``.
+    :class:`~alfvex.geometry.SurfaceGrid` of ``geo`` sampled on one ``2 pi / period`` sector.
     """
     r = lambda a: a[:, None, None]  # noqa: E731
     I_s, G_s = _d_ds(jnp.stack([geo.I, geo.G], 1), geo.s).T
     w, rhs = 1 / g.B**2, G_s + geo.iota * I_s
     p_s = -rhs / ((geo.G + geo.iota * geo.I) * w.mean((1, 2)))
     T, Z = w.shape[1:]
-    k, l = jnp.fft.fftfreq(T, 1 / T)[:, None], jnp.fft.fftfreq(Z, 1 / Z)[None]
+    k, l = jnp.fft.fftfreq(T, 1 / T)[:, None], period * jnp.fft.fftfreq(Z, 1 / Z)[None]  # Z points of one 2 pi / period sector
     res = r(geo.iota) * k + l
     hat = jnp.fft.fft2(r(rhs) * (1 - w / w.mean((1, 2), keepdims=True))) / jnp.where(jnp.abs(res) > 1e-8, 1j * res, jnp.inf)
     B_s, Bt, Bz = (jnp.fft.ifft2(a * hat).real for a in (1, 1j * k, 1j * l))
@@ -178,7 +205,7 @@ def force_balance_residual(geo: Geometry, ntheta: int = 32, nzeta: int = 32) -> 
     return jnp.sqrt(((B_s - embedded) ** 2).mean((1, 2)) / (g.B**2).mean((1, 2)))
 
 
-def _coefficients(h: jax.Array, tensor: jax.Array, w: jax.Array, X: Any, Y: Any = None) -> tuple[jax.Array, ...]:
+def _coefficients(h: jax.Array, tensor: jax.Array, w: jax.Array, X: Any, Y: Any = None, period: int = 1) -> tuple[jax.Array, ...]:
     """Hermitian parts of the surface averages ``<w X_a* . tensor . Y_b>`` of :func:`_modes` pairs for the ``f' f'``, ``f' f`` and
     ``f f`` products, shape ``(S, H, H)``; ``Y = X`` (a symmetric ``tensor``) by default. With ``X = e_a sum_p q_p phi_p`` this is
     ``sum_pq conj(q_p(a)) q_q(b) <conj(e_a) e_b psi_pq>``, ``psi_pq = w phi_p . tensor . phi_q``: one DFT per pair."""
@@ -191,7 +218,7 @@ def _coefficients(h: jax.Array, tensor: jax.Array, w: jax.Array, X: Any, Y: Any 
         back[qi, pi] = back[pi, qi]
     v = jnp.sum((tensor * w[..., None, None])[:, None] * py[:, :, :, :, None, :], -1)  # tensor . phi_q, shape (S, Q, T, Z, 3)
     psi = jnp.sum(px[:, :, None] * v[:, None], -1)[:, pi, qi]  # one product per pair
-    mean = angle_mean(psi, h)[:, back]  # (S, P, Q, H, H)
+    mean = angle_mean(psi, h, period)[:, back]  # (S, P, Q, H, H)
     A, C, Cp, D = (jnp.einsum("sip,sjq,spqij->sij", jnp.conj(qx[a]), qy[b], mean) for a, b in ((0, 0), (0, 1), (1, 0), (1, 1)))
     H = lambda a: jnp.conj(jnp.swapaxes(a, -1, -2))  # noqa: E731
     return 0.5 * (A + H(A)), 0.5 * (C + H(Cp)), 0.5 * (D + H(D))
@@ -340,6 +367,84 @@ def _growth(omega2: jax.Array) -> jax.Array:
     return _root(-omega2)
 
 
+def solve(
+    geo: Geometry,
+    harmonics: Any,
+    density: Any,
+    target: Any = None,
+    count: int = 8,
+    iters: int = 100,
+    tol: float = 1e-10,
+    parity: Any = None,
+    vectors: bool = True,
+    dense_limit: int = 0,
+    **grid: Any,
+) -> tuple[jax.Array, Any, Status]:
+    """``(omega2, x, status)`` of the real potential on ``harmonics`` (:func:`alfvex.continuum.spectral_blocks`): every eigenvalue
+    (``target=None``, dense) or the ``count`` nearest ``target`` (rad^2/s^2, shift-invert), ascending, merged over the blocks.
+    ``x`` (``(modes, surfaces, H)``, or ``None`` without ``vectors``) holds the coefficients of the listed harmonics
+    (:func:`alfvex.continuum.on_rows`). Values carry first-order derivatives; a selection that splits a tie across blocks has
+    NaN tangents, as within one (:func:`targeted_eigenpairs`, which takes ``dense_limit``)."""
+    h = np.asarray(harmonics, dtype=float)
+    blocks = spectral_blocks(geo, h, parity)
+    plain = len(blocks) == 1 and blocks[0].parity is None and (blocks[0].sign > 0).all() and (blocks[0].rows == np.arange(len(h))).all()
+    parts, cache = [], {}
+    assemble = lambda h, p: global_matrices(geo, h, density, parity=p, **grid)  # noqa: E731
+    for b in blocks:
+        F, G = block_matrices(assemble, geo, b, cache)
+        N, H = F.diag.shape[:2]
+        if target is None:
+            K, M = dense(F), dense(G)
+            lam, y = generalized_eigh(K, M)
+            status = _dense_status(K, M, lam, y, tol)
+            lam = lam if vectors else lowest_eigenvalues(K, M, N * H)  # exact first derivatives without the vectors
+            y = jnp.swapaxes(y, 0, 1).reshape(-1, N, H)
+        else:
+            lam, y, status = targeted_eigenpairs(F, G, target, count if plain else min(count, N * H), iters, tol, dense_limit)
+            y = jnp.moveaxis(y, -1, 0)
+        if plain:
+            return lam, y if vectors else None, status
+        parts.append((lam, on_rows(y, b, len(h)) if vectors else None, status))
+    lam = jnp.concatenate([p[0] for p in parts])
+    check(target is None or count <= len(lam), f"count={count} exceeds the {len(lam)} unknowns of the basis")
+    st = [p[2] for p in parts]
+    if target is None:
+        order, gap = jnp.argsort(lam), jnp.asarray(jnp.inf)
+    else:
+        d = jnp.abs(lam - target)
+        near = jnp.argsort(d)[:count]
+        far = jnp.max(d[near])
+        excluded = jnp.min(jnp.where(jnp.zeros_like(d, bool).at[near].set(True), jnp.inf, d))
+        own = jnp.min(jnp.stack([jnp.max(jnp.abs(p[0] - target)) + p[2].gap for p in parts]))  # each block's next value
+        order, gap = near[jnp.argsort(lam[near])], jnp.minimum(excluded, own) - far
+    merged = lambda f, how: how(jnp.stack([f(t) for t in st]))  # noqa: E731
+    status = Status(
+        merged(lambda t: t.residual, jnp.max),
+        merged(lambda t: t.orthogonality, jnp.max),
+        merged(lambda t: t.iterations, jnp.max),
+        merged(lambda t: t.converged, jnp.all),
+        gap,
+        merged(lambda t: t.fallback, jnp.any),
+    )
+    lam = lam[order]
+    if target is not None:
+        lam = _certified(lam, selected(status.converged, gap, lam))
+    return lam, jnp.concatenate([p[1] for p in parts])[order] if vectors else None, status
+
+
+def travelling(geo: Geometry, harmonics: Any, structures: Any, parity: Any = None) -> tuple[np.ndarray, jax.Array]:
+    """``(harmonics, phi)`` of a mode for :func:`alfvex.growth_rate`, which reads ``phi_h exp(i(m theta - n zeta - omega t))``.
+    ``structures`` fold a ``(-m, -n)`` unknown of a block that holds the families ``F`` and ``-F`` onto the listed ``(m, n)``
+    row as its conjugate (:func:`alfvex.continuum.on_rows`): the same potential at ``t = 0``, but running backwards. Such rows
+    go back to ``(-m, -n)`` with the conjugate coefficient."""
+    h = np.asarray(harmonics, dtype=float)
+    folded = np.zeros(len(h), bool)
+    for b in spectral_blocks(geo, h, parity):
+        folded[b.rows[b.sign < 0]] = True
+        folded[b.rows[b.sign > 0]] = False  # a row on both signs (a self-conjugate complex pencil) is not a travelling wave
+    return np.where(folded[:, None], -h, h), jnp.where(folded, jnp.conj(structures), structures)
+
+
 def eigenmodes(
     geo: Geometry,
     harmonics: Any,
@@ -349,25 +454,21 @@ def eigenmodes(
     count: int = 8,
     iters: int = 100,
     tol: float = 1e-10,
+    parity: Any = None,
     dense_limit: int = 0,
     **grid: Any,
 ) -> Eigenmodes:
-    """Global eigenmodes: all of them densely, or ``count`` nearest ``target_hz`` by :func:`targeted_eigenpairs`.
+    """Global eigenmodes of the real potential on ``harmonics``: all of them densely, or ``count`` nearest ``target_hz``.
 
-    ``grid`` (``ntheta``, ``nzeta``) is passed to :func:`global_matrices`; ``dense_limit`` to
-    :func:`targeted_eigenpairs`. ``status`` reports the solve
+    The blocks of :func:`alfvex.continuum.spectral_blocks` are solved separately and merged (:func:`solve`); ``parity="single"``
+    keeps the list as given and ``1`` or ``-1`` one sector. ``structures`` are the coefficients ``x`` of the listed
+    harmonics, the potential being ``Re sum x exp(i(m theta - n zeta))``. ``grid`` (``ntheta``, ``nzeta``, ``finite_beta``)
+    goes to :func:`global_matrices`, ``dense_limit`` to :func:`targeted_eigenpairs`. ``status`` reports the solve
     (``iterations`` is 0 for the dense solve); unlike :func:`frequency_hz`, the modes are returned even if not ``converged``.
     """
     check(target_hz is None or (jnp.isfinite(target_hz) & (target_hz > 0)), "target_hz must be finite and positive")
-    F, G = global_matrices(geo, harmonics, density, **grid)
-    N, H = F.diag.shape[:2]
-    if target_hz is None:
-        K, M = dense(F), dense(G)
-        omega2, x = generalized_eigh(K, M)
-        status, x = _dense_status(K, M, omega2, x, tol), jnp.swapaxes(x, 0, 1).reshape(-1, N, H)
-    else:
-        omega2, y, status = targeted_eigenpairs(F, G, (2 * jnp.pi * target_hz) ** 2, count, iters, tol, dense_limit)
-        x = jnp.moveaxis(y, -1, 0)
+    target = None if target_hz is None else (2 * jnp.pi * target_hz) ** 2
+    omega2, x, status = solve(geo, harmonics, density, target, count, iters, tol, parity, dense_limit=dense_limit, **grid)
     return Eigenmodes(geo.s, omega2, _hz(omega2), x, _growth(omega2), status)
 
 
@@ -386,12 +487,20 @@ def frequency_hz(
 
     The stable frequency is 0 if the mean ``omega^2 <= 0``; ``growth=True`` returns ``sqrt(-mean omega^2)`` (1/s)
     instead. Both have finite gradients. With a target the result is NaN unless the solve converged to ``tol``.
-    ``options`` are ``count``, ``iters`` and ``tol`` for the targeted solve and the grid sizes.
+    ``options`` are ``count``, ``iters`` and ``tol`` for the targeted solve, ``parity`` (as in :func:`eigenmodes`) and the
+    grid sizes.
     """
     solver, grid = split_solver(options)
-    F, G = global_matrices(geo, harmonics, density, **grid)
-    if target_hz is None:
-        mean = eigenvalue_mean(dense(F), dense(G), start, stop)
+    parity = grid.pop("parity", None)
+    blocks = spectral_blocks(geo, harmonics, parity)
+    if len(blocks) == 1:  # one pencil: the cluster mean keeps exact first derivatives through crossings inside it
+        F, G = global_matrices(geo, blocks[0].harmonics, density, parity=blocks[0].parity, **grid)
+        if target_hz is None:
+            mean = eigenvalue_mean(dense(F), dense(G), start, stop)
+        else:
+            mean = jnp.mean(targeted_eigenvalues(F, G, (2 * jnp.pi * target_hz) ** 2, **solver)[start:stop])
     else:
-        mean = jnp.mean(targeted_eigenvalues(F, G, (2 * jnp.pi * target_hz) ** 2, **solver)[start:stop])
+        target = None if target_hz is None else (2 * jnp.pi * target_hz) ** 2
+        lam, _, status = solve(geo, harmonics, density, target, **solver, parity=parity, vectors=False, **grid)
+        mean = jnp.mean(lam[start:stop]) + (0.0 if target is None else jnp.where(status.converged, 0.0, jnp.nan))
     return _growth(mean) if growth else _hz(mean)

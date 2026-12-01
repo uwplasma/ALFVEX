@@ -84,6 +84,37 @@ def test_selected_frequencies_carry_status_and_unconverged_solves_are_rejected()
     assert jnp.isfinite(rates(1e-10)).all() and jnp.isnan(rates(1e-30)).all()
 
 
+def test_cluster_drive_risk_has_the_finite_difference_derivative_near_the_exceptional_point():
+    """nfp = 2 torus with a (1, 2) harmonic of |B| (30% of the (1, 0) one): family n = 1 splits into cosine and sine sectors,
+    the nearest pair 60.6 Hz apart. The fast-ion density scale c moves the coupling across half the splitting at
+    c* = delta omega / (2 sqrt(dGamma^2 / 4 + |Gamma_ab|^2)) (every ingredient linear in c). With ``cluster=True`` the rates are
+    the eigenvalues of the projected power matrix, linear in c, so ``jax.grad`` of ``drive_risk`` at 1.001 c* equals a central
+    difference over [c*, 1.002 c*] to 1e-8 (measured 5e-13); the 2 x 2 rates miss it by 4.7% there (regression, this run)."""
+    s = (jnp.arange(24) + 0.5) / 24
+    g = alfvex.circular_torus(s=s, major_radius=10.0, B0=3.0, iota=1 / (1.45 + 0.1 * s), epsilon_B=0.1, nfp=2)
+    pad = lambda a, col: jnp.concatenate([a, col[:, None]], 1)  # noqa: E731
+    geo = alfvex.Geometry.from_arrays(
+        2,
+        s=s,
+        iota=g.iota,
+        G=g.G,
+        I=g.I,
+        xm=jnp.append(g.xm, 1.0),
+        xn=jnp.append(g.xn, 2.0),
+        bmnc=pad(g.bmnc, 0.3 * g.bmnc[:, 1]),
+        **{k: pad(getattr(g, k), 0 * s) for k in ("rmnc", "zmns", "gmnc")},
+    )
+    d = Design("", (), (), alfvex.mode_family(1, 6, 0), RHO, 16, dict(ntheta=16, nzeta=8, target_hz=65e3, count=2))
+    ions = lambda c: alfvex.FastIons(density=c * 1e17 * jnp.exp(-8 * jnp.arange(1, 17) / 17), temperature_ev=200e3)  # noqa: E731
+    rates = lambda c, **k: alfvex.geometry_growth_rates(geo, d, ions(c), 2, nodes=16, ntheta=16, nzeta=8, **k)  # noqa: E731
+    f, one = alfvex.geometry_frequencies(geo, d, 2)[0], rates(1.0, cluster=True)
+    np.testing.assert_allclose(one.sum(), rates(1.0).sum(), rtol=1e-12)  # sets of the same pair: equal traces
+    c = 2 * np.pi * abs(float(f[1] - f[0])) / float(one[0] - one[1])  # c*
+    risk = lambda x: alfvex.drive_risk(rates(x, cluster=True), scale=1.0)  # noqa: E731
+    fd = (risk(1.002 * c) - risk(c)) / (0.002 * c)
+    assert float(jax.grad(risk)(1.001 * c)) == pytest.approx(float(fd), rel=1e-8)
+
+
 def test_gap_closure_is_smooth_where_the_widest_gap_changes():
     """Two gaps of width 50 -/+ x kHz trade places at x = 0: the hard widest gap has a gradient jump, the softmax one none."""
     branch = lambda x: jnp.array([0.0, 1.0e4, 6.0e4 + x, 11.0e4])  # noqa: E731 - widths 1e4, 5e4 + x, 5e4 - x
@@ -172,12 +203,13 @@ def test_summary_tae_gap_and_mode(tmp_path):
 
 
 def test_mode_families_split_uncoupled_harmonics():
-    """Different n never couple in a tokamak; in a stellarator only n mod nfp is conserved."""
+    """A real potential couples n to -n' when n + n' is a multiple of nfp: in a tokamak the groups are |n|, in a stellarator
+    the pairs {N, -N} of N = n mod nfp."""
     geo = alfvex.circular_torus(epsilon_B=0.2, nfp=3)
     h = alfvex.mode_family((-1, 0, 1, 2, 3), 2, 0)
-    assert [np.unique(np.asarray(h)[r, 1]).tolist() for r in alfvex.mode_families(geo, h)] == [[-1], [0], [1], [2], [3]]
+    assert [np.unique(np.asarray(h)[r, 1]).tolist() for r in alfvex.mode_families(geo, h)] == [[0], [-1, 1], [2], [3]]
     stell = replace(geo, xn=geo.xn.at[2].set(3.0))  # a helical harmonic of the boundary shift
-    assert [np.unique(np.asarray(h)[r, 1]).tolist() for r in alfvex.mode_families(stell, h)] == [[0, 3], [1], [-1, 2]]
+    assert [np.unique(np.asarray(h)[r, 1]).tolist() for r in alfvex.mode_families(stell, h)] == [[0, 3], [-1, 1, 2]]
 
 
 def test_alfven_harmonics_follow_the_sign_of_iota_and_conjugate_families_agree():
