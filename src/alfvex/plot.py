@@ -71,19 +71,23 @@ def plot_summary(summary: dict, path: str | Path, *, colors: int = 64, dpi: int 
     shown = f < ceiling
     rr = np.broadcast_to(r[:, None], f.shape)
     alfven = shown & np.isfinite(dm)
-    pts = a0.scatter(rr[alfven], f[alfven], c=dm[alfven], s=5, cmap="viridis", lw=0)
+    m_lo, m_hi = (int(np.nanmin(dm[alfven])), int(np.nanmax(dm[alfven]))) if alfven.any() else (0, 1)
+    cmap = plt.get_cmap("viridis", m_hi - m_lo + 1)  # one colour per integer m
+    pts = a0.scatter(rr[alfven], f[alfven], c=dm[alfven], s=5, cmap=cmap, vmin=m_lo - 0.5, vmax=m_hi + 0.5, lw=0)
     a0.scatter(rr[shown & ~np.isfinite(dm)], f[shown & ~np.isfinite(dm)], s=2, color="0.75", lw=0)
-    fig.colorbar(pts, ax=a0, label="dominant m", shrink=0.8)
+    bar = fig.colorbar(pts, ax=a0, label="dominant $m$", shrink=0.8, pad=0.12)
+    bar.locator = matplotlib.ticker.MaxNLocator(integer=True)
+    bar.update_ticks()
     for g in gaps:
         x0, x1 = np.sqrt(g["s_range"])
-        a0.fill_between([x0, x1], g["low_khz"], g["high_khz"], color="C1", alpha=0.35, lw=0)
-        a0.annotate(g["type"], (x0, g["high_khz"]), xytext=(2, -1), textcoords="offset points", va="top", fontsize=6)
+        a0.fill_between([x0, x1], g["low_khz"], g["high_khz"], color="0.85", lw=0)
+        a0.annotate(g["type"], (x0, g["high_khz"]), xytext=(2, -1), textcoords="offset points", va="top", fontsize=8)
     if mode is not None and mode["family"] == summary["family"]:
         x0, x1 = np.sqrt(mode["support"])
         a0.plot([x0, x1], [mode["frequency_khz"]] * 2, color="C3", lw=2)
         a0.plot(np.sqrt(mode["peak_s"]), mode["frequency_khz"], "o", color="C3", ms=4)
-    a0.set(xlabel="r/a", ylabel="frequency (kHz)", xlim=(0, 1), ylim=(0, ceiling), title=f"continuum, n = {', '.join(map(str, ns))}")
-    a0.secondary_yaxis("right", functions=(lambda x: x / fa, lambda y: y * fa)).set_ylabel("f / f_A")
+    a0.set(xlabel="$r/a$", ylabel="frequency (kHz)", xlim=(0, 1), ylim=(0, ceiling), title=f"continuum, n = {', '.join(map(str, ns))}")
+    a0.secondary_yaxis("right", functions=(lambda x: x / fa, lambda y: y * fa)).set_ylabel("$f/f_A$")
     if mode is None:
         for ax, text in ((a1, summary["mode_reason"]), (a2, "")):
             ax.text(0.5, 0.5, textwrap.fill(text, 34), ha="center", va="center", fontsize=8, transform=ax.transAxes)
@@ -97,16 +101,20 @@ def plot_summary(summary: dict, path: str | Path, *, colors: int = 64, dpi: int 
         a1.axhline(0, color="0.7", lw=0.6)
         g = summary["gaps"][mode["gap"]]
         flag = "" if mode["converged"] else ", unconverged"
-        a1.set(xlabel="r/a", ylabel="\u03c6_mn (normalized)", xlim=(0, 1), title=f"{g['type']} {mode['frequency_khz']:.1f} kHz{flag}")
-        a1.legend(fontsize=7, ncol=2)
+        title = f"{g['type']} {mode['frequency_khz']:.1f} kHz{flag}"
+        a1.set(xlabel="$r/a$", ylabel="$\\phi_{mn}$ (normalized)", xlim=(0, 1), title=title)
+        a1.legend(title="$(m, n)$", fontsize=8, title_fontsize=8, frameon=False, loc="upper right")
         cs = mode["cross_section"]
         a2.pcolormesh(cs["R"], cs["Z"], cs["phi"], cmap="RdBu_r", vmin=-1, vmax=1, shading="gouraud")
         a2.plot(cs["R"][-1], cs["Z"][-1], color="k", lw=0.8)
-        a2.set(xlabel="R (m)", ylabel="Z (m)", aspect="equal", title="\u03c6 at \u03b6 = 0")
+        a2.set(xlabel="R (m)", ylabel="Z (m)", aspect="equal", title="$\\phi$ at $\\zeta = 0$")
     n_i, amu = summary["density_m3"], summary["ion_mass_amu"]
     rho = np.ravel(summary["density_kg_m3"])[0]
-    plasma = f"n_i(0) = {np.ravel(n_i)[0]:.2g} m\u207b\u00b3, {amu:g} amu" if n_i is not None else f"rho(0) = {rho:.3g} kg/m\u00b3"
-    fig.suptitle(f"{plasma}, f_A = {fa:.0f} kHz" + (", with sound coupling" if summary["sound"] else ""), fontsize=9)
+    mantissa, exponent = f"{np.ravel(n_i)[0] if n_i is not None else rho:.2e}".split("e")  # 2e+19 -> 2\times10^{19}
+    value = f"{float(mantissa):g}\\times10^{{{int(exponent)}}}"
+    plasma = f"$n_i(0) = {value}$ m$^{{-3}}$, ion mass {amu:.4g} u" if n_i is not None else f"$\\rho(0) = {value}$ kg/m$^3$"
+    sound = ", with sound coupling" if summary["sound"] else ""
+    fig.suptitle(f"{plasma}, $f_A = v_A/2\\pi R_0$ = {fa:.0f} kHz{sound}", fontsize=10)
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=dpi, facecolor="white")
     plt.close(fig)
