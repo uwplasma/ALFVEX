@@ -30,7 +30,7 @@ are NaN unless the eigensolve converged and its selection is not a tie.
 
 ## Install
 
-Python 3.10 or newer, JAX 0.4.38 or newer, `solvax>=0.36.0`. ALFVEX is on PyPI as **`alfvex`**. Versions up to 1.2.1 are imported as `fax`, later ones as `alfvex`.
+Python 3.10 or newer, JAX 0.4.38 or newer, `solvax>=0.36.0`. ALFVEX is on PyPI as **`alfvex`**. Versions up to 1.2.1 are imported as `fax`, from 2.0.0 as `alfvex`.
 Do not `pip install fax`: that is an unrelated package.
 
 ```bash

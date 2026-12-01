@@ -1,8 +1,15 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 (2026-12-01)
 
-What changes for users of 1.2.0:
+The package is renamed ALFVEX. It is imported as `alfvex` (was `fax`) and the command is `alfvex` (was `fax`):
+replace `import fax` with `import alfvex`, `from fax.drive import ...` with `from alfvex.drive import ...`, and
+`fax run case.toml` with `alfvex run case.toml`. The PyPI distribution stays `alfvex`. There is no `fax` compatibility
+package, since the name `fax` belongs to an unrelated distribution. The JAX compilation cache of `alfvex run` and the
+examples is `~/.cache/alfvex/jax`; an existing `~/.cache/fax` is neither read nor removed, so the first run recompiles
+and the old directory can be deleted by hand.
+
+What changes for users of 1.2.1 (1.2.0 behaves as 1.2.1 in every item below):
 
 - `continuum`, `eigenmodes` and `frequency_hz` solve each listed harmonic on both signs, $(m, n)$ and $(-m, -n)$, split into
   blocks that do not couple ({doc}`theory`, section 2). A self-conjugate family ($N = 0$, or $N = N_{fp}/2$, or $n = 0$ in a
