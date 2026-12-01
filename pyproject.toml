@@ -34,10 +34,10 @@ classifiers = [
 keywords = ["alfven eigenmodes", "fast ions", "jax", "stellarator", "vmec"]
 
 [project.urls]
-Homepage = "https://github.com/uwplasma/alfvex"
-Repository = "https://github.com/uwplasma/alfvex"
+Homepage = "https://github.com/uwplasma/ALFVEX"
+Repository = "https://github.com/uwplasma/ALFVEX"
 Documentation = "https://alfvex.readthedocs.io"
-Issues = "https://github.com/uwplasma/alfvex/issues"
+Issues = "https://github.com/uwplasma/ALFVEX/issues"
 
 [project.scripts]
 alfvex = "alfvex.io:main"

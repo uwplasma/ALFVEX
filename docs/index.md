@@ -8,7 +8,7 @@ from a `boozmn` file, a VMEC input or an analytic torus, and it returns
 - the global Alfvén eigenmodes near a target frequency, from the reduced ideal-MHD weak form of AE3D, solved with
   radial finite elements and a block-tridiagonal shift-invert eigensolver from [SOLVAX](https://github.com/uwplasma/SOLVAX);
 - the linear drive of a mode by passing energetic ions in the zero-orbit-width limit, and bulk-ion Landau damping;
-- first derivatives of all of these with respect to profiles and, through [VMEX](https://github.com/uwplasma/vmex),
+- first derivatives of all of these with respect to profiles and, through [VMEX](https://github.com/uwplasma/VMEX),
   with respect to the Fourier coefficients of the plasma boundary.
 
 The derivatives are what ALFVEX is for. An optimizer that shapes a stellarator for quasisymmetry can carry an Alfvén

@@ -1,6 +1,6 @@
 # ALFVEX
 
-[![Tests](https://github.com/uwplasma/alfvex/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/uwplasma/alfvex/actions/workflows/tests.yml)
+[![Tests](https://github.com/uwplasma/ALFVEX/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/uwplasma/ALFVEX/actions/workflows/tests.yml)
 [![Docs](https://readthedocs.org/projects/alfvex/badge/?version=latest)](https://alfvex.readthedocs.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -93,7 +93,7 @@ The [validation page](https://alfvex.readthedocs.io/en/latest/validation.html) h
 ## Ecosystem
 
 [SOLVAX](https://github.com/uwplasma/SOLVAX) provides the generalized eigensolver and its implicit derivatives;
-[VMEX](https://github.com/uwplasma/vmex) the equilibrium and its implicit derivative;
+[VMEX](https://github.com/uwplasma/VMEX) the equilibrium and its implicit derivative;
 [booz_xform_jax](https://github.com/uwplasma/booz_xform_jax) the Boozer transform. ESSOS orbit transport of ALFVEX modes is planned, not implemented.
 
 ## Documentation and testing

@@ -94,7 +94,7 @@ helpers the test uses, and the script with `RESEARCH = True` regenerates the tab
 ## Citing
 
 If you use ALFVEX, please cite the repository
-(<https://github.com/uwplasma/alfvex>, `CITATION.cff`) and the papers whose models it implements:
+(<https://github.com/uwplasma/ALFVEX>, `CITATION.cff`) and the papers whose models it implements:
 Spong, Sanchez & Weller (2003) for the continuum, Spong, D'Azevedo & Todo
 (2010) for the global operator, and Könies et al. (2018) for the TAE
 benchmark ({doc}`references`).
