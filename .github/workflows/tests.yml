@@ -150,14 +150,14 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/build/bin/python" build twine
           "$RUNNER_TEMP/build/bin/python" -m build --outdir "$RUNNER_TEMP/dist"
           "$RUNNER_TEMP/build/bin/twine" check "$RUNNER_TEMP"/dist/*
-          extra=$(unzip -Z1 "$RUNNER_TEMP"/dist/*.whl | grep -Ev '^(fax/[a-z_]+\.py|alfvex-[^/]+\.dist-info/.*)$' || true)
+          extra=$(unzip -Z1 "$RUNNER_TEMP"/dist/*.whl | grep -Ev '^(alfvex/[a-z_]+\.py|alfvex-[^/]+\.dist-info/.*)$' || true)
           test -z "$extra" || { echo "unexpected files in the wheel: $extra"; exit 1; }
       - name: Run an analytic case from the installed wheel, outside the checkout
         run: |
           uv venv "$RUNNER_TEMP/venv"
           uv pip install --python "$RUNNER_TEMP/venv/bin/python" "$RUNNER_TEMP"/dist/*.whl
           cp tests/install_smoke.py examples/quickstart.py "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP" && venv/bin/python -I install_smoke.py && venv/bin/python -I quickstart.py && venv/bin/fax --help
+          cd "$RUNNER_TEMP" && venv/bin/python -I install_smoke.py && venv/bin/python -I quickstart.py && venv/bin/alfvex --help
 
   full:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
@@ -187,7 +187,7 @@ jobs:
           restore-keys: jax-${{ runner.os }}-full-
       - run: ruff check . && ruff format --check .
       - run: uvx cffconvert --validate
-      - run: python -m coverage run --branch --source=src/fax -m pytest -q -m 'not scheduled'
+      - run: python -m coverage run --branch --source=src/alfvex -m pytest -q -m 'not scheduled'
       - run: python -m coverage report -m
       - run: |
           python -m coverage json -q

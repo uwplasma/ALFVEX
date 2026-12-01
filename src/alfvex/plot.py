@@ -1,4 +1,4 @@
-"""Figures for a results folder written by :func:`fax.io.run`."""
+"""Figures for a results folder written by :func:`alfvex.io.run`."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def plot_results(folder: str | Path) -> list[Path]:
 
 
 def plot_summary(summary: dict, path: str | Path, *, colors: int = 64, dpi: int = 130) -> Path:
-    """Draw the dictionary of :func:`fax.summary` as one small palette PNG at ``path`` and return the path.
+    """Draw the dictionary of :func:`alfvex.summary` as one small palette PNG at ``path`` and return the path.
 
     Three panels, as Alfven-eigenmode codes draw them: the continuum of one mode family against ``r/a = sqrt(s)``, each
     branch point coloured by its dominant ``m`` (sound branches grey) and the axis cut at 1.6 times the highest gap, with the local

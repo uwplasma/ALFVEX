@@ -1,6 +1,6 @@
-# FAX
+# ALFVEX
 
-FAX computes shear-Alfvén spectra of stellarators and differentiates them. Give it a Boozer-coordinate equilibrium,
+ALFVEX computes shear-Alfvén spectra of stellarators and differentiates them. Give it a Boozer-coordinate equilibrium,
 from a `boozmn` file, a VMEC input or an analytic torus, and it returns
 
 - the shear-Alfvén continuum on every flux surface, with the TAE, EAE, MAE and HAE gaps opened by the Boozer spectrum
@@ -11,23 +11,23 @@ from a `boozmn` file, a VMEC input or an analytic torus, and it returns
 - first derivatives of all of these with respect to profiles and, through [VMEX](https://github.com/uwplasma/vmex),
   with respect to the Fourier coefficients of the plasma boundary.
 
-The derivatives are what FAX is for. An optimizer that shapes a stellarator for quasisymmetry can carry an Alfvén
+The derivatives are what ALFVEX is for. An optimizer that shapes a stellarator for quasisymmetry can carry an Alfvén
 objective in the same loop and follow its gradient.
 
 ```{image} _static/workflow.svg
-:alt: Boundary to VMEX equilibrium to Boozer spectrum to FAX (continuum, global modes, drive), then an objective whose gradient flows back to the boundary
+:alt: Boundary to VMEX equilibrium to Boozer spectrum to ALFVEX (continuum, global modes, drive), then an objective whose gradient flows back to the boundary
 :width: 100%
 ```
 
 ## Five minutes
 
 ```console
-pip install alfvex                       # imported as fax
+pip install alfvex                       # imported as alfvex
 python examples/quickstart.py            # continuum, a global TAE and a gradient on an analytic torus
-fax run examples/ctok_continuum.toml --plot
+alfvex run examples/ctok_continuum.toml --plot
 ```
 
-The PyPI name is `alfvex` because `fax` is taken by an unrelated package. FAX will be renamed ALFVEX.
+The PyPI name is `alfvex` because `fax` is taken by an unrelated package.
 
 ```{image} _static/ctok_eigenmodes_continuum.png
 :alt: CTOK n = 2 continuum with the six global modes nearest 384 kHz
@@ -42,15 +42,15 @@ The n = 2 continuum of the CTOK tokamak case with the six global modes nearest 3
 | If you want to | Read |
 |---|---|
 | understand Alfvén eigenmodes and why stellarator design cares | {doc}`physics` |
-| install FAX and run the first cases | {doc}`getting-started` |
+| install ALFVEX and run the first cases | {doc}`getting-started` |
 | work through continua, global modes, drive and optimization | {doc}`tutorials` |
 | follow the derivations and the numerics | {doc}`theory` |
 | see each check against analytic results and other codes | {doc}`validation` |
-| know how FAX relates to STELLGAP, AE3D, FAR3D, FIRM3D and others | {doc}`comparisons` |
+| know how ALFVEX relates to STELLGAP, AE3D, FAR3D, FIRM3D and others | {doc}`comparisons` |
 | know what each function promises about derivatives | {doc}`api` |
-| run the tests, contribute or cite FAX | {doc}`development` |
+| run the tests, contribute or cite ALFVEX | {doc}`development` |
 
-## What FAX does not do
+## What ALFVEX does not do
 
 The continuum can include sound coupling (BAE and BAAE gaps); the global model is low-β reduced ideal MHD without it, so there are no BAE or BAAE eigenmodes. The drive is
 perturbative, passing ions only, with zero orbit width and no finite Larmor radius. Continuum damping exists as an
@@ -69,4 +69,5 @@ comparisons
 api
 development
 references
+changelog
 ```

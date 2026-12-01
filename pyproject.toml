@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alfvex"
-version = "1.2.1"
+version = "2.0.0"
 description = "Differentiable JAX code for Alfvén eigenmodes and fast-ion physics in stellarators."
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.10"
@@ -34,13 +34,13 @@ classifiers = [
 keywords = ["alfven eigenmodes", "fast ions", "jax", "stellarator", "vmec"]
 
 [project.urls]
-Homepage = "https://github.com/uwplasma/fax"
-Repository = "https://github.com/uwplasma/fax"
-Documentation = "https://fax.readthedocs.io"
-Issues = "https://github.com/uwplasma/fax/issues"
+Homepage = "https://github.com/uwplasma/alfvex"
+Repository = "https://github.com/uwplasma/alfvex"
+Documentation = "https://alfvex.readthedocs.io"
+Issues = "https://github.com/uwplasma/alfvex/issues"
 
 [project.scripts]
-fax = "fax.io:main"
+alfvex = "alfvex.io:main"
 
 [project.optional-dependencies]
 plot = ["matplotlib"]
@@ -70,4 +70,4 @@ select = ["E", "F", "W", "I", "UP", "B"]
 ignore = ["E731", "E741"]
 
 [tool.ruff.lint.per-file-ignores]
-"src/fax/__init__.py" = ["E402"]
+"src/alfvex/__init__.py" = ["E402"]

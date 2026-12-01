@@ -1,6 +1,6 @@
 # Alfvén waves in stellarators
 
-This page is the physical picture behind FAX, for a reader who has not worked with Alfvén eigenmodes before. It uses a few
+This page is the physical picture behind ALFVEX, for a reader who has not worked with Alfvén eigenmodes before. It uses a few
 equations and no derivations. The derivations, with every convention and the function that implements each step, are on
 {doc}`theory`.
 
@@ -50,8 +50,8 @@ at a given frequency finds the surface where it matches the local branch, drives
 collapses into a thin layer. The energy ends up in a narrow region and is dissipated by it. This is continuum damping, and it is why
 most global perturbations of a plasma do not ring.
 
-{func}`fax.continuum` returns these frequencies on every surface from the surface-averaged low-$\beta$ equation of Spong et al.
-(2003), by solving a small Hermitian eigenproblem per surface ({doc}`theory`, section 2). FAX does not compute the damping
+{func}`alfvex.continuum` returns these frequencies on every surface from the surface-averaged low-$\beta$ equation of Spong et al.
+(2003), by solving a small Hermitian eigenproblem per surface ({doc}`theory`, section 2). ALFVEX does not compute the damping
 itself; it tells you where the continuum is, and a mode that sits inside it is damped.
 
 ## Gaps
@@ -67,13 +67,13 @@ $$
 $$
 
 and to first order the gap is centred there with full width $2\omega_0|c|$, where $c$ is the Fourier coefficient of the coupling
-for that helicity ({doc}`theory`, section 3; {func}`fax.gap_location` evaluates the location).
+for that helicity ({doc}`theory`, section 3; {func}`alfvex.gap_location` evaluates the location).
 
 ```{figure} _static/physics_tae_gap.png
 :width: 700px
 :alt: Two continuum branches for the (m,n) = (1,1) and (2,1) harmonics against the rotational transform. For a uniform field they cross at iota = 2/3; on a torus with epsilon_B = 0.3 they repel and open a gap.
 
-Two coupled harmonics, $(m, n) = (1, 1)$ and $(2, 1)$, on {func}`fax.circular_torus` with $R_0 = 10$ m, $a = 1$ m, $B_0 = 3$ T
+Two coupled harmonics, $(m, n) = (1, 1)$ and $(2, 1)$, on {func}`alfvex.circular_torus` with $R_0 = 10$ m, $a = 1$ m, $B_0 = 3$ T
 and $\iota$ rising from 0.5 to 0.85 across the radius. The dashed lines are the uniform-field branches, which cross at
 $\iota = 2/3$, $\omega R_0/v_A = 1/3$. With toroidicity ($\epsilon_B = 0.3$) the branches open a gap there, between
 $\omega R_0/v_A = 0.25$ and $0.39$ in this two-harmonic truncation.
@@ -93,7 +93,7 @@ Which gap opens depends on which harmonic of the geometry provides the coupling.
 :alt: Cylindrical Alfven branches against iota, with markers at the crossings colour-coded by gap type: TAE, EAE, MAE and HAE.
 
 Crossings of cylindrical branches $\omega R/v_A = |n - m\iota|$ for the family $n = -1, 1, 3$ with $N_{fp} = 2$ and
-$m = 1$ to 4, positioned by {func}`fax.gap_location`. The marker shape and colour give the helicity of the harmonic that would
+$m = 1$ to 4, positioned by {func}`alfvex.gap_location`. The marker shape and colour give the helicity of the harmonic that would
 open the gap.
 ```
 
@@ -106,7 +106,7 @@ use this to estimate the gap widths of quasisymmetric configurations and to pena
 
 A mode with a frequency inside a gap does not meet a continuum branch, so nothing damps it through the continuum. It is a
 global Alfvén eigenmode, localized around the gap in radius and made of a few dominant harmonics. The TAE is the best known.
-FAX finds such modes with {func}`fax.eigenmodes`, which solves the reduced ideal-MHD weak form of Spong, D'Azevedo and Todo
+ALFVEX finds such modes with {func}`alfvex.eigenmodes`, which solves the reduced ideal-MHD weak form of Spong, D'Azevedo and Todo
 (2010), the one implemented by AE3D, near a target frequency you supply ({doc}`theory`, section 4).
 
 ## Energetic particles drive the modes
@@ -134,22 +134,22 @@ Alfvén eigenmodes can expel fast ions before they have heated the plasma, and t
 reactor stellarator must meet. The Alfvén spectrum depends on the shape of the magnetic field, which is the thing an
 optimizer controls. Paul et al. (2025) computed the continuum of quasisymmetric configurations and proposed gap widths and
 continuum properties as targets for optimization. Knyazev et al. (2026) studied shear-Alfvén-wave-induced fast-ion transport in
-optimized stellarators; FAX uses their precise-QA configuration as one of its independent benchmarks ({doc}`validation`).
+optimized stellarators; ALFVEX uses their precise-QA configuration as one of its independent benchmarks ({doc}`validation`).
 
-Evaluating many candidate boundaries needs the spectrum to be cheap and differentiable. FAX is written in JAX so that the
+Evaluating many candidate boundaries needs the spectrum to be cheap and differentiable. ALFVEX is written in JAX so that the
 frequency of a mode, a gap width and the drive of a fixed mode are all differentiable with respect to the VMEC boundary
 coefficients, through the equilibrium solve in vmex ({doc}`theory`, sections 6 and 7; {doc}`tutorials`, section 5).
 
-## What FAX computes, and what it does not
+## What ALFVEX computes, and what it does not
 
-FAX computes:
+ALFVEX computes:
 
 - the low-$\beta$ shear-Alfvén continuum on Boozer surfaces, and the gaps in it;
 - global modes of the reduced AE3D-form weak form, with optional restricted finite-$\beta$ terms (experimental);
 - the perturbative drive of a given mode by a passing fast-ion population, for zero orbit width and zero Larmor radius;
 - first-order derivatives of these quantities with respect to the equilibrium.
 
-The continuum can include sound coupling, which opens the BAE and BAAE gaps (pass `pressure` to {func}`fax.continuum`); the global modes do not, so there are no BAE or BAAE eigenmodes. Continuum damping and electron damping are not computed;
+The continuum can include sound coupling, which opens the BAE and BAAE gaps (pass `pressure` to {func}`alfvex.continuum`); the global modes do not, so there are no BAE or BAAE eigenmodes. Continuum damping and electron damping are not computed;
 a growth rate must be reduced by an external damping rate. The drive covers passing ions only: trapped and precessing ions,
 finite orbit width and finite Larmor radius are absent, and the perturbative drive is valid up to about 200 keV in the Könies
 case. A drive computed this way is a way to rank designs, and the number it gives is about 0.6 of the CAS3D-K zero-orbit-width

@@ -1,8 +1,8 @@
-"""Sphinx configuration for FAX."""
+"""Sphinx configuration for ALFVEX."""
 
-from fax import __version__
+from alfvex import __version__
 
-project = "FAX"
+project = "ALFVEX"
 author = "UWPlasma contributors"
 copyright = "2026, UWPlasma contributors"  # noqa: A001
 version = release = __version__
@@ -15,7 +15,7 @@ html_static_path = ["_static"]
 autodoc_member_order = "bysource"
 autodoc_typehints = "description"
 html_theme = "furo"
-html_title = "FAX documentation"
+html_title = "ALFVEX documentation"
 html_theme_options = {
     "light_css_variables": {"color-brand-primary": "#0f5c8c", "color-brand-content": "#0f5c8c"},
     "dark_css_variables": {"color-brand-primary": "#6fb7e6", "color-brand-content": "#6fb7e6"},

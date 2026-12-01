@@ -4,12 +4,12 @@
 
 | File | Contents |
 |---|---|
-| `src/fax/geometry.py` | Boozer geometry, readers, the vmex/booz_xform_jax path, metric grids |
-| `src/fax/continuum.py` | continuum matrices and frequencies, gaps |
-| `src/fax/eigen.py` | AE3D operator, a thin wrapper of `solvax.generalized_eigenpairs`, `Status`, derivative rejection |
-| `src/fax/drive.py` | perturbative fast-ion drive, Landau damping |
-| `src/fax/objectives.py` | smooth objectives, VMEC-boundary design |
-| `src/fax/io.py`, `plot.py` | TOML cases, `fax` command, figures |
+| `src/alfvex/geometry.py` | Boozer geometry, readers, the vmex/booz_xform_jax path, metric grids |
+| `src/alfvex/continuum.py` | continuum matrices and frequencies, gaps |
+| `src/alfvex/eigen.py` | AE3D operator, a thin wrapper of `solvax.generalized_eigenpairs`, `Status`, derivative rejection |
+| `src/alfvex/drive.py` | perturbative fast-ion drive, Landau damping |
+| `src/alfvex/objectives.py` | smooth objectives, VMEC-boundary design |
+| `src/alfvex/io.py`, `plot.py` | TOML cases, `alfvex` command, figures |
 | `tests/` | one file per module; each test is an equation or a published number |
 | `examples/` | the cases of {doc}`tutorials` |
 
@@ -29,14 +29,14 @@ python -m pytest -q                                  # PR tier, unmarked tests (
 python -m pytest -q -m 'not scheduled'               # what the coverage job runs: adds slow
 python -m pytest -q -m scheduled -s                  # scheduled tier (about 30 min)
 ruff check . && ruff format --check .
-python -m coverage run --branch --source=src/fax -m pytest -q -m 'not scheduled' && python -m coverage report -m
+python -m coverage run --branch --source=src/alfvex -m pytest -q -m 'not scheduled' && python -m coverage report -m
 sphinx-build -W -b html docs docs/_build/html
 ```
 
 The installed-wheel smoke test builds the wheel, installs it into a fresh virtual environment in a temporary directory (no
 `tests/`, no `examples/`) and runs `examples/quickstart.py` and `tests/install_smoke.py` there: the uniform-field continuum against $k_\parallel v_A$, a
-global eigenmode and an eigenvalue gradient on `fax.circular_torus`. It also fails if the wheel holds anything but
-`fax/*.py` and its metadata (36 kB). Locally:
+global eigenmode and an eigenvalue gradient on `alfvex.circular_torus`. It also fails if the wheel holds anything but
+`alfvex/*.py` and its metadata (36 kB). Locally:
 
 ```console
 python -m build --outdir /tmp/dist && python -m venv /tmp/venv && /tmp/venv/bin/pip install /tmp/dist/*.whl
@@ -53,12 +53,12 @@ Release tier, to be run and recorded in the release notes before every tag (not 
 3. High resolution: radial, harmonic and angle refinements of the LP-QA gap-mode objective beyond the scheduled sweeps
    and `examples/benchmark.py` (`RESEARCH = True`) at equal accuracy.
 4. `python -m build`, `twine check`, the smoke test above on the wheel to be uploaded, then `git tag vX.Y.Z` (the tag must
-   equal `version` in `pyproject.toml` and `fax.__version__`): the `Publish` workflow uploads through PyPI trusted
+   equal `version` in `pyproject.toml` and `alfvex.__version__`): the `Publish` workflow uploads through PyPI trusted
    publishing (environment `pypi`). Update `version` and `date-released` in `CITATION.cff` in the same commit.
 
 CI runs the PR matrix on Python 3.10–3.14 (3.11 on main and nightly only) and the vmex path, lint, coverage and docs on Python 3.12. SOLVAX comes
 from PyPI (0.36.0 or newer). Keep Python 3.10 working (the `tomli` fallback, no newer-JAX-only functions). Multiply a
-complex per-surface array by a real factor with `scale` (`src/fax/continuum.py`): XLA:CPU in jaxlib 0.6.x, the last JAX
+complex per-surface array by a real factor with `scale` (`src/alfvex/continuum.py`): XLA:CPU in jaxlib 0.6.x, the last JAX
 for Python 3.10 on macOS arm64, crashes compiling the gradient when a real `(N, 1, 1)` factor is converted to complex.
 
 The documentation builds with `sphinx-build -W -b html docs docs/_build/html`. The figures of the physics, theory and
@@ -66,7 +66,7 @@ comparison pages come from `python docs/make_figures.py`, which writes small pal
 figures come from the examples.
 
 Coverage is measured with branches on the PR-tier coverage run (unmarked and `slow` tests,
-`src/fax` only, no excluded lines or modules): statements and branches are both at
+`src/alfvex` only, no excluded lines or modules): statements and branches are both at
 100%. CI fails if either falls below 95%, checked separately.
 The unmarked tests alone reach 94% of statements, because the vmex paths
 (`from_vmec_input`, `prepare_design`, `design_geometry`) run only in the slow
@@ -93,8 +93,8 @@ helpers the test uses, and the script with `RESEARCH = True` regenerates the tab
 
 ## Citing
 
-If you use FAX, please cite the repository
-(<https://github.com/uwplasma/fax>, `CITATION.cff`) and the papers whose models it implements:
+If you use ALFVEX, please cite the repository
+(<https://github.com/uwplasma/alfvex>, `CITATION.cff`) and the papers whose models it implements:
 Spong, Sanchez & Weller (2003) for the continuum, Spong, D'Azevedo & Todo
 (2010) for the global operator, and Könies et al. (2018) for the TAE
 benchmark ({doc}`references`).

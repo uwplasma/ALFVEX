@@ -1,6 +1,6 @@
 """Smooth Alfvén objectives and the differentiable VMEC-boundary pipeline.
 
-``boundary offsets -> vmex implicit equilibrium -> booz_xform_jax -> FAX``.
+``boundary offsets -> vmex implicit equilibrium -> booz_xform_jax -> ALFVEX``.
 The equilibrium is differentiated with the implicit-function theorem
 (``vmex.core.implicit.solve_implicit``), so gradients are those of the
 converged equilibrium rather than of a truncated solver trajectory.
@@ -17,21 +17,10 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from .continuum import continuum, continuum_matrices, generalized_eigh
-from .drive import FastIons, growth_rate
-from .eigen import (
-    Status,
-    _dense_status,
-    _hz,
-    dense,
-    eigenmodes,
-    global_matrices,
-    lowest_eigenvalues,
-    selected,
-    split_solver,
-    targeted_eigenpairs,
-)
-from .geometry import Geometry, from_booz_xform, surface_grid
+from .continuum import block_matrices, continuum, continuum_matrices, generalized_eigh, on_rows, spectral_blocks
+from .drive import FastIons, growth_rate, pair_rates
+from .eigen import Status, _hz, eigenmodes, selected, solve, split_solver, travelling
+from .geometry import Geometry, axisymmetric, check, from_booz_xform, surface_grid
 
 
 def window_risk(frequencies_hz: Any, window_hz: tuple[float, float], softness_hz: float) -> jax.Array:
@@ -133,7 +122,7 @@ def classify_modes(
     """Classify the ``count`` lowest (with ``target_hz``: nearest) global modes as isolated gap modes or continuum-like.
 
     ``geo`` is interpolated onto ``nodes`` uniform FE nodes ``k / (nodes + 1)`` and onto the nested ``2 nodes + 1`` of the
-    refined grid, and both are solved (``options`` go to :func:`fax.eigenmodes`: ``target_hz``, ``iters``, ``ntheta``,
+    refined grid, and both are solved (``options`` go to :func:`alfvex.eigenmodes`: ``target_hz``, ``iters``, ``ntheta``,
     ``nzeta``). A mode is **isolated** if and only if
 
     * both solves converged;
@@ -142,7 +131,7 @@ def classify_modes(
       one, since a resonant tail makes ``phi'`` singular and dominates the ``G`` norm; a discrete continuum mode is a
       different mode at every resolution;
     * gap membership: at ``peak_s`` the frequency is further than ``margin_tol`` (relative) from every branch of
-      :func:`fax.continuum`. A continuum-like mode peaks where its frequency meets a branch (a margin of one cell of
+      :func:`alfvex.continuum`. A continuum-like mode peaks where its frequency meets a branch (a margin of one cell of
       ``df/ds``, percent level), a gap mode inside a gap.
 
     A gap mode may carry a weak resonant tail (the CTOK TAE does), so ``localization`` is reported but not tested. The
@@ -163,7 +152,7 @@ def classify_modes(
     f_b, y_b = f_f[best], y_f[best]
     peak = np.argmax((np.abs(y_b) ** 2).sum(-1), axis=1)
     fine_geo = _nodes(geo, n)
-    branches = np.asarray(continuum(fine_geo, harmonics, density, options.get("ntheta", 32), options.get("nzeta", 32)))[peak]
+    branches = np.asarray(continuum(fine_geo, harmonics, density, options.get("ntheta"), options.get("nzeta")))[peak]
     lower = np.where(branches <= f_b[:, None], branches, 0.0).max(1)
     upper = np.where(branches >= f_b[:, None], branches, np.inf).min(1)
     margin = np.minimum(f_b - lower, upper - f_b) / np.maximum(f_b, 1e-30)
@@ -222,7 +211,7 @@ def prepare_design(
     interpolated linearly in ``s`` onto ``nodes`` uniform interior finite-element
     nodes ``k / (nodes + 1)``, so the radial domain is always ``[0, 1]`` and the
     FE grid refines independently of ``ns`` and ``mboz``. ``options`` go to
-    :func:`fax.eigen.global_matrices` (``ntheta``, ``nzeta``) and the
+    :func:`alfvex.eigen.global_matrices` (``ntheta``, ``nzeta``) and the
     shift-invert solve (``target_hz``, ``count``, ``iters``).
     """
     from vmex import VmecInput
@@ -258,12 +247,14 @@ def design_params(offsets: Any, design: Design) -> Any:
 
 
 def state_geometry(state: Any, runtime: Any, design: Design) -> Geometry:
-    """Boozer geometry on the half-mesh rows ``j >= 1`` from a vmex state and runtime (traceable), one call to vmex."""
+    """Boozer geometry on the half-mesh rows ``j >= 1`` from a vmex state and runtime (traceable), one call to vmex. A state
+    without ``lasym`` is stated stellarator symmetric: under ``jax.jit`` its all-zero asymmetric tables are traced, and the
+    statement keeps the real sectors (:class:`alfvex.Geometry`)."""
     from vmex.core.omnigenity import boozer_spectrum_state
 
     c = design._cache
     out = boozer_spectrum_state(state, runtime, surfaces=c["s"], mboz=c["mboz"], nboz=c["nboz"], oversample=1, geometry=True)
-    return from_booz_xform(out, out["s_b"], out["nfp"])
+    return from_booz_xform(out, out["s_b"], out["nfp"], **({} if runtime.setup.lasym else {"stellsym": True}))
 
 
 def design_state(offsets: Any, design: Design) -> tuple[Any, Any]:
@@ -281,12 +272,12 @@ def design_geometry(offsets: Any, design: Design) -> Geometry:
 
 def _reject(x: jax.Array, status: Status, omega2: jax.Array) -> jax.Array:
     """``x``, NaN (value and tangent) unless the solve ``converged`` and its selection ``gap`` exceeds ``1e-8 max|omega^2|``
-    (a smaller gap is a tie, as in :func:`fax.eigen.targeted_eigenpairs`; plan rule 3)."""
+    (a smaller gap is a tie, as in :func:`alfvex.eigen.targeted_eigenpairs`; plan rule 3)."""
     return x + jnp.where(selected(status.converged, status.gap, omega2), 0.0, jnp.nan)
 
 
 def geometry_frequencies(geo: Geometry, design: Design, mode_count: int = 3) -> tuple[jax.Array, Status]:
-    """Global frequencies (Hz) of ``geo`` on the design's FE nodes and the solver :class:`~fax.eigen.Status`.
+    """Global frequencies (Hz) of ``geo`` on the design's FE nodes and the solver :class:`~alfvex.eigen.Status`.
 
     Without ``target_hz`` the lowest ``mode_count`` from the dense solve (``status.gap`` is the distance of the next
     eigenvalue); with it, the first ``mode_count`` of the ``count`` modes nearest ``target_hz`` (shift-invert). The frequencies
@@ -296,16 +287,11 @@ def geometry_frequencies(geo: Geometry, design: Design, mode_count: int = 3) -> 
     """
     solver, opts = split_solver(design.options)
     target = opts.pop("target_hz", None)
-    F, G = global_matrices(_nodes(geo, design.nodes), design.harmonics, design.density, **opts)
+    target = None if target is None else (2 * jnp.pi * target) ** 2
+    lam, _, status = solve(_nodes(geo, design.nodes), design.harmonics, design.density, target, **solver, vectors=False, **opts)
     if target is None:
-        K, M = dense(F), dense(G)
-        lam, x = jax.lax.stop_gradient(generalized_eigh(K, M))
-        status = _dense_status(K, M, lam, x, solver.get("tol", 1e-10))._replace(gap=lam[mode_count] - lam[mode_count - 1])
-        omega2 = lowest_eigenvalues(K, M, mode_count)
-    else:
-        lam, _, status = targeted_eigenpairs(F, G, (2 * jnp.pi * target) ** 2, **solver)
-        omega2 = lam[:mode_count]
-    return _reject(_hz(omega2), status, lam), status
+        status = status._replace(gap=jax.lax.stop_gradient(lam[mode_count] - lam[mode_count - 1]))
+    return _reject(_hz(lam[:mode_count]), status, lam), status
 
 
 def design_frequencies(offsets: Any, design: Design, mode_count: int = 3) -> tuple[jax.Array, Status]:
@@ -314,18 +300,35 @@ def design_frequencies(offsets: Any, design: Design, mode_count: int = 3) -> tup
     return run(design_geometry(offsets, design))
 
 
-def geometry_growth_rates(geo: Geometry, design: Design, ions: FastIons, mode_count: int = 3, **drive: Any) -> jax.Array:
+def geometry_growth_rates(
+    geo: Geometry, design: Design, ions: FastIons, mode_count: int = 3, cluster: bool = False, **drive: Any
+) -> jax.Array:
     """Fast-ion growth rates (1/s) of the first ``mode_count`` of the ``count`` modes nearest ``target_hz``.
 
     The modes come from the shift-invert solve on the design's FE nodes (differentiated
     through the iteration); ``ions.density`` is a scalar or a profile on those nodes and
-    ``drive`` goes to :func:`fax.growth_rate`. The rates are NaN unless the solve converged and its selection
-    does not split a tied set (``gap > 1e-8 max|omega^2|``).
+    ``drive`` goes to :func:`alfvex.growth_rate`. The rates are NaN unless the solve converged and its selection
+    does not split a tied set (``gap > 1e-8 max|omega^2|``). Modes of cosine and sine sectors are standing waves, driven
+    as pairs (:func:`alfvex.drive.pair_rates`, among the ``count`` modes); the other blocks of
+    :func:`alfvex.continuum.spectral_blocks` give travelling waves (:func:`alfvex.eigen.travelling`). A basis that holds both
+    kinds is refused. A pair gives its two rates as a set (the larger at the lower index), so cutting at ``mode_count`` can keep
+    the larger rate of a pair. ``cluster=True`` gives each pair the two eigenvalues of its projected power matrix instead
+    (``top`` at the lower index, ``trace - top`` at the higher): continuous through the exceptional point of the pair, where
+    the rates have a square-root branch point, and ``top`` never below the larger rate; for an optimizer.
     """
-    geo = _nodes(geo, design.nodes)
+    geo, parity = _nodes(geo, design.nodes), design.options.get("parity")
     ev = eigenmodes(geo, design.harmonics, design.density, **design.options)
-    rate = lambda w2, y: growth_rate(jnp.sqrt(w2), y, geo, design.harmonics, ions, design.density, **drive)  # noqa: E731
-    return _reject(jnp.stack([rate(ev.omega2[i], ev.structures[i]) for i in range(mode_count)]), ev.status, ev.omega2)
+    sectors = [b.parity in (1, -1) for b in spectral_blocks(geo, design.harmonics, parity)]
+    check(all(sectors) or not any(sectors), "the drive needs sector modes or travelling modes alone: give one family or a parity")
+    w, x = jnp.sqrt(ev.omega2), ev.structures
+    if all(sectors):
+        sine = jnp.sum(x.imag**2, (1, 2)) > jnp.sum(x.real**2, (1, 2))  # a sine-sector structure is -i times real
+        p = pair_rates(w, x, sine, geo, design.harmonics, ions, design.density, **drive)
+        rates = (jnp.where(jnp.arange(len(w)) <= p.partner, p.top, p.trace - p.top) if cluster else p.rates)[:mode_count]
+    else:
+        h, x = travelling(geo, design.harmonics, x, parity)
+        rates = jnp.stack([growth_rate(w[i], x[i], geo, h, ions, design.density, **drive) for i in range(mode_count)])
+    return _reject(rates, ev.status, ev.omega2)
 
 
 def _gap_type(dm: int, dn: int, sound: bool = False) -> str:
@@ -337,17 +340,13 @@ def _gap_type(dm: int, dn: int, sound: bool = False) -> str:
     return "MAE" if dm == 0 else "HAE"
 
 
-def _axisymmetric(geo: Geometry) -> bool:
-    """True when no harmonic of ``|B|``, ``R`` or ``Z`` depends on the toroidal angle."""
-    spectra = np.abs(np.concatenate([np.asarray(getattr(geo, k)) for k in ("bmnc", "bmns", "rmnc", "rmns", "zmns", "zmnc")], -1))
-    return bool(spectra[:, np.tile(np.asarray(geo.xn), 6) != 0].max(initial=0.0) <= 1e-9 * spectra.max())
-
-
 def mode_families(geo: Geometry, harmonics: Any) -> list[np.ndarray]:
-    """Row indices of ``harmonics`` that the equilibrium couples: one group per ``n`` when the geometry is axisymmetric,
-    one per ``n mod nfp`` otherwise. Harmonics of different groups never couple, so their continua are separate spectra."""
+    """Row indices of ``harmonics`` that the equilibrium couples in a real potential: one group per ``|n|`` when the geometry is
+    axisymmetric, one per pair ``{N, -N}``, ``N = n mod nfp``, otherwise (``(m, n)`` couples to ``(-m', -n')`` when
+    ``n + n'`` is a multiple of ``nfp``, see :func:`alfvex.continuum.spectral_blocks`). Different groups never couple, so their
+    continua are separate spectra."""
     h = np.asarray(harmonics, dtype=int)
-    key = h[:, 1] if _axisymmetric(geo) else np.mod(h[:, 1], geo.nfp)
+    key = np.abs(h[:, 1]) if axisymmetric(geo) else np.minimum(np.mod(h[:, 1], geo.nfp), np.mod(-h[:, 1], geo.nfp))
     return [np.flatnonzero(key == k) for k in np.unique(key)]
 
 
@@ -363,7 +362,7 @@ def alfven_harmonics(geo: Geometry, m_max: int = 12, width: float | None = None)
     """
     iota = np.asarray(geo.iota, dtype=float)
     lo, hi = iota.min(), iota.max()
-    if _axisymmetric(geo):
+    if axisymmetric(geo):
         sign = 1 if np.mean(iota) >= 0 else -1
         pairs = [(m, sign * n) for n in (1, 2) for m in range(m_max + 1)]
     else:
@@ -402,9 +401,19 @@ def _local_gaps(f: np.ndarray, min_width: float, edge: int) -> list[tuple[int, i
 
 
 def _spectrum(geo: Geometry, h: np.ndarray, rho: Any, pressure: Any, grid: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Sorted continuum (kHz), branch power per unknown and the dominant ``m`` of each branch (NaN for a sound branch)."""
-    w2, x = generalized_eigh(*continuum_matrices(geo, h, rho, pressure=pressure, **grid))
-    power = np.abs(np.asarray(x)) ** 2  # (surfaces, unknowns, branches)
+    """Sorted continuum (kHz), branch power per unknown (the listed harmonics, then their sound unknowns) and the dominant
+    ``m`` of each branch (NaN for a sound branch), from the blocks of :func:`alfvex.continuum.spectral_blocks`."""
+    w2, power, cache = [], [], {}
+    assemble = lambda hb, p: continuum_matrices(geo, hb, rho, pressure=pressure, parity=p, **grid)  # noqa: E731
+    for b in spectral_blocks(geo, h):
+        lam, y = generalized_eigh(*block_matrices(assemble, geo, b, cache))
+        y, n = np.swapaxes(np.asarray(y), 1, 2), len(b.rows)  # (surfaces, branches, unknowns)
+        x = [on_rows(y[..., i : i + n], b, len(h)) for i in range(0, y.shape[-1], n)]  # Alfven, then sound unknowns
+        w2.append(np.asarray(lam))
+        power.append(np.swapaxes(np.abs(np.concatenate(x, -1)) ** 2, 1, 2))
+    order = np.argsort(np.concatenate(w2, -1), -1)
+    w2 = np.take_along_axis(np.concatenate(w2, -1), order, -1)
+    power = np.take_along_axis(np.concatenate(power, -1), order[:, None], -1)  # (surfaces, unknowns, branches)
     dom = np.argmax(power, 1)
     return np.sqrt(np.maximum(np.asarray(w2), 0.0)) / (2 * np.pi) / 1e3, power, np.where(dom < len(h), h[dom % len(h), 0], np.nan)
 
@@ -421,15 +430,15 @@ def summary(
     max_gaps: int = 6,
     min_width: float = 0.05,
     edge: float = 0.05,
-    ntheta: int = 32,
-    nzeta: int = 32,
+    ntheta: int | None = None,
+    nzeta: int | None = None,
     iters: int = 100,
     tol: float = 1e-10,
 ) -> dict[str, Any]:
     """Continuum gaps and a gap eigenmode, as one plain dictionary (host arrays, not differentiable).
 
-    ``mass_density`` is the ion mass density in kg/m^3, a scalar or one value per surface (:func:`fax.mass_density`);
-    ``pressure`` (Pa, scalar or per surface) adds the sound coupling of :func:`fax.continuum` to the drawn continuum and
+    ``mass_density`` is the ion mass density in kg/m^3, a scalar or one value per surface (:func:`alfvex.mass_density`);
+    ``pressure`` (Pa, scalar or per surface) adds the sound coupling of :func:`alfvex.continuum` to the drawn continuum and
     opens BAE gaps; the shear-Alfven gaps, the eigenmode and its continuum check stay without it, since the sound branches
     cut through those gaps with little coupling. ``ions = (n_i, amu)`` only records what the density was built from.
 
@@ -447,7 +456,7 @@ def summary(
     whose centre lies inside. The ``max_gaps`` relatively widest are returned, widest first, BAE gaps last.
 
     For each gap other than BAE in turn, the ``count`` global modes of that family nearest the gap centre are solved
-    (:func:`fax.eigenmodes`). A mode is kept if its frequency is inside the band, it spans at least three surfaces where
+    (:func:`alfvex.eigenmodes`). A mode is kept if its frequency is inside the band, it spans at least three surfaces where
     its power exceeds a tenth of the peak, it is smooth on the radial grid (second differences carry less than half its
     energy), both harmonics of the gap reach a fifth of its peak amplitude (a gap mode is their
     coupling; one harmonic alone is a continuum mode), it peaks within 0.1 in ``s`` of the gap's radial range, it crosses no
@@ -460,7 +469,7 @@ def summary(
     ``harmonics``, ``family``), ``mode`` (``frequency_khz``, ``peak_s``, ``support``, ``family``, ``gap``, ``converged``,
     ``residual``, ``structure`` (phase-aligned, real, shape ``(surfaces, family harmonics)``), ``harmonics``,
     ``cross_section`` (``R``, ``Z``, ``phi`` at ``zeta = 0``)), ``mode_reason``, ``family`` (the index drawn by
-    :func:`fax.plot.plot_summary`) and ``profiles`` (``s``, ``iota``, ``families``: ``harmonics``, ``continuum_khz``,
+    :func:`alfvex.plot.plot_summary`) and ``profiles`` (``s``, ``iota``, ``families``: ``harmonics``, ``continuum_khz``,
     ``dominant_m``, and ``shear_alfven_khz``, the continuum without sound).
     """
     h = np.asarray(harmonics, dtype=float)

@@ -12,36 +12,36 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-import fax
-from fax.continuum import MU0
-from fax.io import main
+import alfvex
+from alfvex.continuum import MU0
+from alfvex.io import main
 
 CTOK = str(Path(__file__).parent / "data" / "boozmn_ctok.nc")
 
 
 def test_objectives_are_smooth():
     f = jnp.array([10e3, 125e3, 400e3])
-    assert fax.window_risk(f, (50e3, 200e3), 5e3) == pytest.approx(0.5 / 3, rel=1e-3)
-    assert fax.soft_max(f / 1e3) >= 400.0
+    assert alfvex.window_risk(f, (50e3, 200e3), 5e3) == pytest.approx(0.5 / 3, rel=1e-3)
+    assert alfvex.soft_max(f / 1e3) >= 400.0
     branches = jnp.array([[1e3, 2e3, 50e3], [1e3, 1.5e3, 2e3]])
-    assert jnp.isfinite(jax.grad(lambda b: fax.gap_closure(b))(branches)).all()
+    assert jnp.isfinite(jax.grad(lambda b: alfvex.gap_closure(b))(branches)).all()
 
 
 def test_continuum_cost_of_an_elliptic_torus():
     """``|grad s|^2`` of ellipses ``(r cos, kappa r sin)`` is ``1 + (k^2 - 1)/(k^2 + 1) cos 2 theta`` times its mean."""
-    base = fax.circular_torus(s=jnp.linspace(0.2, 0.8, 31), iota=0.4)
+    base = alfvex.circular_torus(s=jnp.linspace(0.2, 0.8, 31), iota=0.4)
     geo = lambda k: replace(base, zmns=base.zmns.at[:, 1].multiply(k))  # noqa: E731
-    cost = lambda k: fax.continuum_cost(geo(k), (1, 0), 16, 8)  # noqa: E731
-    c, dm, n = fax.compression_harmonics(geo(1.5), 16, 8)
+    cost = lambda k: alfvex.continuum_cost(geo(k), (1, 0), 16, 8)  # noqa: E731
+    c, dm, n = alfvex.compression_harmonics(geo(1.5), 16, 8)
     e = (1.5**2 - 1) / (2 * (1.5**2 + 1))
     np.testing.assert_allclose(c[:, [2, -2], 0], e, atol=1e-12)
     assert (dm[2], n[0]) == (2, 0) and jnp.abs(c).sum() == pytest.approx(2 * e * 31)
-    assert cost(1.5) == pytest.approx(31 * 2 * e**2 * (2 * 0.4) ** 2) and fax.continuum_cost(geo(1.5), (2, 0), 16, 8) < 1e-20
+    assert cost(1.5) == pytest.approx(31 * 2 * e**2 * (2 * 0.4) ** 2) and alfvex.continuum_cost(geo(1.5), (2, 0), 16, 8) < 1e-20
     assert jax.grad(cost)(1.5) == pytest.approx((cost(1.5 + 1e-5) - cost(1.5 - 1e-5)) / 2e-5, rel=1e-7)
 
 
 def test_boundary_parameters_accept_tuples_and_reject_ambiguous_strings():
-    slot = lambda p: fax.objectives._slot(p, 3)  # noqa: E731
+    slot = lambda p: alfvex.objectives._slot(p, 3)  # noqa: E731
     assert slot("rc01") == ("rbc", 4, 0) and slot("zs1-2") == ("zbs", 1, 1) and slot(("zs", 12, -2)) == ("zbs", 1, 12)
     assert slot(("rc", 10, 11)) == ("rbc", 14, 10)
     for bad in ("rc101", "rc1-12", "rc1", "xc01"):
@@ -51,10 +51,10 @@ def test_boundary_parameters_accept_tuples_and_reject_ambiguous_strings():
 
 def test_load_rejects_unknown_keys():
     with pytest.raises(ValueError):
-        fax.load({"run": {"tsk": "continuum"}})
+        alfvex.load({"run": {"tsk": "continuum"}})
     with pytest.raises(ValueError, match="unknown table"):
-        fax.load({"run": 3})
-    assert fax.load({})["modes"]["n"] == [1]
+        alfvex.load({"run": 3})
+    assert alfvex.load({})["modes"]["n"] == [1]
 
 
 @pytest.mark.parametrize("task", ["continuum", "eigenmodes"])
@@ -72,17 +72,17 @@ def test_run_cases_and_cli(tmp_path, task):
 
 
 def test_circular_geometry_run():
-    out = fax.run({"run": {"ntheta": 32, "nzeta": 4}}, save=False)
+    out = alfvex.run({"run": {"ntheta": 32, "nzeta": 4}}, save=False)
     k = np.abs(1.0 - np.arange(9) * 0.4) / 5.5  # uniform field: f = |n - m iota| B0 / (R sqrt(mu0 rho)) / 2 pi
-    exact = np.sort(k * 2.7 / np.sqrt(MU0 * fax.mass_density(1e19)) / (2 * np.pi))
+    exact = np.sort(k * 2.7 / np.sqrt(MU0 * alfvex.mass_density(1e19)) / (2 * np.pi))
     np.testing.assert_allclose(out["frequencies_hz"], np.broadcast_to(exact, (24, 9)), rtol=1e-9)
     s = (np.arange(24) + 0.5) / 24  # a density profile 1 - s/2 raises f as 1 / sqrt(1 - s/2) on each surface
-    peaked = fax.run({"plasma": {"density_profile": [1.0, -0.5]}, "run": {"ntheta": 32, "nzeta": 4}}, save=False)
+    peaked = alfvex.run({"plasma": {"density_profile": [1.0, -0.5]}, "run": {"ntheta": 32, "nzeta": 4}}, save=False)
     np.testing.assert_allclose(peaked["frequencies_hz"], out["frequencies_hz"] / np.sqrt(1 - s / 2)[:, None], rtol=1e-9)
     with pytest.raises(ValueError, match="aliases"):
-        fax.run({"run": {"ntheta": 8, "nzeta": 4}}, save=False)
+        alfvex.run({"run": {"ntheta": 8, "nzeta": 4}}, save=False)
     with pytest.raises(ValueError):
-        fax.run({"run": {"task": "nope"}}, save=False)
+        alfvex.run({"run": {"task": "nope"}}, save=False)
 
 
 def test_cli_run_without_plot_writes_results_only(tmp_path, capsys):
@@ -114,20 +114,20 @@ def test_cli_caches_compilations_by_default_and_on_request(tmp_path, cache_state
     assert main(["run", str(case), "--no-cache"]) == 0
     assert jax.config.jax_compilation_cache_dir is None
     assert main(["run", str(case)]) == 0
-    assert jax.config.jax_compilation_cache_dir == str(tmp_path / ".cache" / "fax" / "jax")
+    assert jax.config.jax_compilation_cache_dir == str(tmp_path / ".cache" / "alfvex" / "jax")
     assert main(["run", str(case), "--cache", str(tmp_path / "jit")]) == 0
     assert jax.config.jax_compilation_cache_dir == str(tmp_path / "jit")
 
 
 def test_enable_cache_respects_a_user_set_directory(tmp_path, cache_state):
     jax.config.update("jax_compilation_cache_dir", str(tmp_path / "mine"))
-    assert fax.enable_cache() == str(tmp_path / "mine")
-    assert fax.enable_cache(tmp_path / "other") == str(tmp_path / "other")
+    assert alfvex.enable_cache() == str(tmp_path / "mine")
+    assert alfvex.enable_cache(tmp_path / "other") == str(tmp_path / "other")
 
 
 def test_geometry_source_is_validated():
     with pytest.raises(ValueError, match="geometry.source must be one of"):
-        fax.io.geometry(fax.load({"geometry": {"source": "gs2"}}))
+        alfvex.io.geometry(alfvex.load({"geometry": {"source": "gs2"}}))
 
 
 def test_toml_reader_falls_back_to_tomli(monkeypatch):
@@ -135,18 +135,18 @@ def test_toml_reader_falls_back_to_tomli(monkeypatch):
     with monkeypatch.context() as patch:
         patch.setitem(sys.modules, "tomllib", None)  # ``import tomllib`` now raises ImportError
         patch.setitem(sys.modules, "tomli", fallback)
-        assert importlib.reload(fax.io).tomllib is fallback
-    assert importlib.reload(fax.io).tomllib is not fallback
-    assert fax.load({})["modes"]["n"] == [1]
+        assert importlib.reload(alfvex.io).tomllib is fallback
+    assert importlib.reload(alfvex.io).tomllib is not fallback
+    assert alfvex.load({})["modes"]["n"] == [1]
 
 
 def test_reverse_mode_compiles_in_a_fresh_process():
     """Gradients of the assembled operator and of a one-harmonic continuum, in a subprocess since a compiler crash
     (XLA:CPU in jaxlib 0.6.x on macOS segfaulted on real per-surface factors converted to complex) kills the interpreter."""
     code = (
-        "import jax, fax; geo = lambda b: fax.circular_torus(B0=b); rho = fax.mass_density(2e19, 1.0)\n"
-        "f = lambda r: fax.frequency_hz(geo(3.0), fax.mode_family(1, 3), r, ntheta=8, nzeta=4)\n"
-        "c = lambda b: fax.continuum(geo(b), [[1.0, 1.0]], rho).sum()\n"
+        "import jax, alfvex; geo = lambda b: alfvex.circular_torus(B0=b); rho = alfvex.mass_density(2e19, 1.0)\n"
+        "f = lambda r: alfvex.frequency_hz(geo(3.0), alfvex.mode_family(1, 3), r, ntheta=8, nzeta=4)\n"
+        "c = lambda b: alfvex.continuum(geo(b), [[1.0, 1.0]], rho).sum()\n"
         "print(f(rho), jax.grad(f)(rho) * rho, c(3.0), jax.grad(c)(3.0) * 3.0)"
     )
     run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
@@ -159,32 +159,32 @@ def test_reverse_mode_compiles_in_a_fresh_process():
 def test_documented_transforms_and_failure_behaviour():
     """The derivative contract of ``docs/api.md``: jit, vmap, NaN on an unconverged solve, NaN propagation and ``kind`` validation."""
     s = (jnp.arange(24) + 0.5) / 24
-    geo = fax.circular_torus(s=s, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1)
-    h, rho = fax.mode_family(6, 12, 7), fax.mass_density(2e19, 1.00727647)
+    geo = alfvex.circular_torus(s=s, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1)
+    h, rho = alfvex.mode_family(6, 12, 7), alfvex.mass_density(2e19, 1.00727647)
     grid, solve = dict(ntheta=16, nzeta=4), dict(target_hz=6.46e4, count=3)
-    f = lambda r, **kw: fax.frequency_hz(geo, h, r, 2, 3, **solve, **grid, **kw)  # noqa: E731
+    f = lambda r, **kw: alfvex.frequency_hz(geo, h, r, 2, 3, **solve, **grid, **kw)  # noqa: E731
     grad = jax.vmap(jax.grad(f))(rho * jnp.array([1.0, 2.0]))  # d f / d rho = -f / 2 rho for f ~ rho^-1/2
     np.testing.assert_allclose(grad, -jax.vmap(f)(rho * jnp.array([1.0, 2.0])) / (2 * rho * jnp.array([1.0, 2.0])), rtol=1e-6)
     assert jnp.isnan(f(rho, tol=1e-30)) and jnp.isnan(jax.grad(lambda r: f(r, tol=1e-30))(rho))  # unconverged: value and tangent rejected
-    omega2 = jax.jit(lambda g, r: fax.eigenmodes(g, h, r, **solve, **grid).omega2)(geo, rho)
+    omega2 = jax.jit(lambda g, r: alfvex.eigenmodes(g, h, r, **solve, **grid).omega2)(geo, rho)
     assert omega2.shape == (3,) and (omega2 > 0).all()
-    ions, drive = fax.FastIons(1e17, 2e5), dict(helical=0, nzeta=1, ntheta=16, nodes=8)
-    gamma = lambda phi: fax.growth_rate(4e5, phi, geo, ((10, 6), (11, 6)), ions, rho, **drive)  # noqa: E731
+    ions, drive = alfvex.FastIons(1e17, 2e5), dict(helical=0, nzeta=1, ntheta=16, nodes=8)
+    gamma = lambda phi: alfvex.growth_rate(4e5, phi, geo, ((10, 6), (11, 6)), ions, rho, **drive)  # noqa: E731
     assert jnp.isfinite(gamma(jnp.ones((24, 2)))) and jnp.isnan(gamma(jnp.full((24, 2), jnp.nan)))
     with pytest.raises(ValueError, match="unknown FastIons kind"):
-        fax.FastIons(kind="beam")
+        alfvex.FastIons(kind="beam")
     for bad in (dict(temperature_ev=0), dict(birth_ev=-1.0), dict(critical_ev=np.nan), dict(mass_amu=jnp.inf)):
         with pytest.raises(ValueError, match="positive and finite"):
-            fax.FastIons(**bad)
+            alfvex.FastIons(**bad)
     assert jax.tree_util.tree_map(lambda _: None, ions).mass_amu is None  # pytree rebuilds skip the check
-    assert jax.grad(lambda T: fax.FastIons(temperature_ev=T).temperature_ev)(1.0) == 1.0
+    assert jax.grad(lambda T: alfvex.FastIons(temperature_ev=T).temperature_ev)(1.0) == 1.0
     with pytest.raises(ValueError, match="target_hz"):
-        fax.eigenmodes(geo, h, rho, target_hz=np.nan, **grid)
+        alfvex.eigenmodes(geo, h, rho, target_hz=np.nan, **grid)
     with pytest.raises(ValueError, match="target_hz"):
-        fax.eigenmodes(geo, h, rho, target_hz=0.0, **grid)
-    assert fax.mode_family(np.int64(2), 4).shape == (5, 2)
+        alfvex.eigenmodes(geo, h, rho, target_hz=0.0, **grid)
+    assert alfvex.mode_family(np.int64(2), 4).shape == (5, 2)
     with pytest.raises(ValueError, match="m_max"):
-        fax.mode_family(1, 2, 3)
+        alfvex.mode_family(1, 2, 3)
 
 
 @pytest.mark.parametrize(
@@ -197,6 +197,7 @@ def test_documented_transforms_and_failure_behaviour():
         ("[run]\nntheta = 8\nnzeta = 4\n", "aliases the harmonics"),
         (None, "No such file"),
         ("[modes]\nm_max = true\n", "[modes] m_max must be int"),
+        ("[run]\nparity = 2\n", '[run] parity must be "auto", "single", 1 or -1'),
     ],
 )
 def test_cli_input_errors_print_one_line_and_exit_2(tmp_path, capsys, text, message):
@@ -206,33 +207,37 @@ def test_cli_input_errors_print_one_line_and_exit_2(tmp_path, capsys, text, mess
     with pytest.raises(SystemExit) as exit_info:
         main(["run", str(case), "--no-cache"])
     err = capsys.readouterr().err
-    assert exit_info.value.code == 2 and err.startswith("fax: error: ") and message in err and "Traceback" not in err
+    assert exit_info.value.code == 2 and err.startswith("alfvex: error: ") and message in err and "Traceback" not in err
 
 
 def test_toml_scalars_become_lists_and_the_grid_follows_the_api_default(monkeypatch):
-    assert fax.load({"modes": {"n": 2}, "plasma": {"density_profile": 1.0}})["modes"]["n"] == [2]
+    assert alfvex.load({"modes": {"n": 2}, "plasma": {"density_profile": 1.0}})["modes"]["n"] == [2]
     seen = {}
-    monkeypatch.setattr(fax.io, "continuum", lambda *args, **kwargs: seen.update(args=args, kwargs=kwargs) or np.ones((9, 2)))
-    fax.run({"modes": {"n": 2, "m_max": 1}}, save=False)
+    monkeypatch.setattr(alfvex.io, "continuum", lambda *args, **kwargs: seen.update(args=args, kwargs=kwargs) or np.ones((9, 2)))
+    alfvex.run({"modes": {"n": 2, "m_max": 1}}, save=False)
     assert len(seen["args"]) == 3 and seen["kwargs"] == {}  # no grid passed: the API chooses it
+    alfvex.run({"modes": {"n": 2, "m_max": 1}, "run": {"parity": -1}}, save=False)
+    assert seen["kwargs"] == {"parity": -1}
+    alfvex.run({"modes": {"n": 2, "m_max": 1}, "run": {"parity": "auto"}}, save=False)
+    assert seen["kwargs"] == {}
 
 
 def test_every_default_is_documented_in_the_docstring_and_the_reference():
     import re
 
     page = (Path(__file__).parents[1] / "docs" / "getting-started.md").read_text()
-    for table, keys in fax.io.DEFAULTS.items():
-        entry = next(part for part in re.split(r"\n\s*(?=\[)", fax.io.__doc__) if part.startswith(f"[{table}]"))
+    for table, keys in alfvex.io.DEFAULTS.items():
+        entry = next(part for part in re.split(r"\n\s*(?=\[)", alfvex.io.__doc__) if part.startswith(f"[{table}]"))
         assert set(re.findall(r"(\w+) =", entry.split("\n\n")[0])) == set(keys), table
         section = page.split(f"### `[{table}]`")[1].split("###")[0]
         rows = re.findall(r"^\| ((?:`\w+`(?:, )?)+) \|", section, re.M)
         assert {key for row in rows for key in re.findall(r"\w+", row)} == set(keys), table
 
 
-def test_python_dash_m_fax_runs_the_command_line():
+def test_python_dash_m_alfvex_runs_the_command_line():
     import subprocess
 
-    done = subprocess.run([sys.executable, "-m", "fax", "run", "--help"], capture_output=True, text=True)
+    done = subprocess.run([sys.executable, "-m", "alfvex", "run", "--help"], capture_output=True, text=True)
     assert done.returncode == 0 and "TOML" in done.stdout and "getting-started" in done.stdout
 
 
@@ -244,4 +249,4 @@ def test_traceback_flag_works_after_the_subcommand(tmp_path):
 
 
 def test_a_mapping_case_may_give_a_tuple_where_a_list_is_expected():
-    assert fax.load({"geometry": {"surfaces": (0.9,)}})["geometry"]["surfaces"] == [0.9]
+    assert alfvex.load({"geometry": {"surfaces": (0.9,)}})["geometry"]["surfaces"] == [0.9]

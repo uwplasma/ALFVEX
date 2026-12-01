@@ -1,9 +1,9 @@
-"""Precise-QA comparison with Knyazev et al., arXiv:2603.03118 (2026): FAX against the STELLGAP continuum and the AE3D gap band.
+"""Precise-QA comparison with Knyazev et al., arXiv:2603.03118 (2026): ALFVEX against the STELLGAP continuum and the AE3D gap band.
 
 Reference: the finite-beta precise-QA equilibrium (nfp = 2, aspect 6), STELLGAP continuum and AE3D with its kink term removed, a flat
 mass density of 1.88e-6 kg/m^3 (docs/validation.md). The offline fixture tests/data/knyazev_qa.npz comes from the Zenodo archive
 (DOI 10.5281/zenodo.21299907, Knyazev_JPP2026.zip, 1.13 GB, CC-BY-4.0); the helpers are in tests/knyazev_ref.py. Compares the
-continuum branches, the archived global mode (30.31 kHz) and the AE3D band with FAX's sine-basis modes at growing resolution.
+continuum branches, the archived global mode (30.31 kHz) and the AE3D band with ALFVEX's sine-basis modes at growing resolution.
 Needs matplotlib. Fast path about 2 minutes from the fixture (24 and 40 harmonics) and writes knyazev_qa.png; RESEARCH runs the
 eight resolutions of docs/validation.md (about 15 minutes and 8 GB) and, if ARCHIVE is set, first rebuilds the fixture.
 """
@@ -25,7 +25,7 @@ CONFIGS = [  # (radial nodes, harmonics, theta grid, zeta grid)
     (49, 40, 48, 32),
     *((49, 64, 48, 32), (49, 64, 64, 48), (49, 96, 48, 32), (49, 162, 48, 32), (24, 40, 48, 32), (99, 40, 48, 32)) * RESEARCH,
 ]
-PR9_KHZ = {"FAX, physical indices": 27.57, "public AE3D formulas": 30.30}  # PR #9 diagnostic reconstruction (not rerun here)
+PR9_KHZ = {"ALFVEX, physical indices": 27.57, "public AE3D formulas": 30.30}  # PR #9 diagnostic reconstruction (not rerun here)
 
 if RESEARCH and ARCHIVE:
     for name, value in kr.build(ARCHIVE).items():
@@ -34,8 +34,8 @@ fx = kr.load()
 print("fixture", kr.FIXTURE.stat().st_size, "bytes")
 
 sub = fx if RESEARCH else {**fx, "sg_s": fx["sg_s"][::8], "sg_khz": fx["sg_khz"][::8]}  # every 8th surface in the fast path
-err, edge, s = kr.continuum_error(sub, 64, 48)
-print(f"continuum, {len(s)} surfaces: complex basis mean {err.mean():.1e} p95 {np.percentile(err, 95):.1e} max {err.max():.1e}, ", end="")
+err, edge, s = kr.continuum_error(sub)  # the cos sector, STELLGAP's basis
+print(f"continuum, {len(s)} surfaces: cos sector mean {err.mean():.1e} p95 {np.percentile(err, 95):.1e} max {err.max():.1e}, ", end="")
 print(f"gap edges (s > 0.25) max {edge[s > 0.25].max():.1e}")
 if RESEARCH:
     err2 = kr.continuum_error(fx, 112, 72, parity=-1)[0]
@@ -66,7 +66,7 @@ if RESEARCH:
         ("nodes 49 vs 99", runs[(49, 40, 48, 32)], runs[(99, 40, 48, 32)]),
     ):
         cos = kr.contained(small, ref, fx)
-        print(f"FAX band subspace in itself, {name}: {(cos**2).sum() / small.band.sum():.2f} (smallest cosine {cos.min():.2f})")
+        print(f"ALFVEX band subspace in itself, {name}: {(cos**2).sum() / small.band.sum():.2f} (smallest cosine {cos.min():.2f})")
 
 main = [k for k in CONFIGS if k[0] == 49 and k[2] == 48]  # the 48 x 32 grid at 49 nodes, ordered by harmonics
 best = max((k for k in main if k[1] <= 96), key=lambda k: k[1])
@@ -74,10 +74,10 @@ fig, ax = plt.subplots(1, 3, figsize=(11, 3.4), constrained_layout=True)
 sg_s, sg = fx["sg_s"] - 0.02, fx["sg_khz"].astype(float)
 ax[0].plot(np.repeat(sg_s, sg.shape[1]), sg.ravel(), ".", ms=1, color="0.6", label="STELLGAP")
 f = kr.continuum_khz(fx, kr.geometry_half(fx).interpolate(sg_s))
-ax[0].plot(np.repeat(sg_s, f.shape[1]), f.ravel(), ".", ms=1, color="C1", alpha=0.5, label="FAX")
+ax[0].plot(np.repeat(sg_s, f.shape[1]), f.ravel(), ".", ms=1, color="C1", alpha=0.5, label="ALFVEX")
 r = runs[best]
 ax[0].plot(
-    kr.radial_weight(r.y[r.band]) @ r.s, r.khz[r.band], "o", ms=3, color="C3", label=f"FAX gap band ({r.band.sum()}, {best[1]} harm.)"
+    kr.radial_weight(r.y[r.band]) @ r.s, r.khz[r.band], "o", ms=3, color="C3", label=f"ALFVEX gap band ({r.band.sum()}, {best[1]} harm.)"
 )
 ref = fx["band_vec"].astype(float)
 ax[0].plot(kr.radial_weight(ref) @ fx["ae_s"], fx["band_khz"], "kx", ms=4, label=f"AE3D gap band ({len(ref)})")
@@ -89,14 +89,17 @@ ax[1].axvline(kr.GLOBAL_KHZ, color="k", ls="--", lw=1, label="archived AE3D 30.3
 for (label, v), ls in zip(PR9_KHZ.items(), (":", "-."), strict=True):
     ax[1].axvline(v, color="0.4", ls=ls, lw=1, label=f"{label} {v}")
 ax[1].set(
-    xlim=(26, 33), xlabel="FAX eigenfrequency (kHz)", ylabel="overlap with the archived global mode", title="(b) one mode, many FAX modes"
+    xlim=(26, 33),
+    xlabel="ALFVEX eigenfrequency (kHz)",
+    ylabel="overlap with the archived global mode",
+    title="(b) one mode, many ALFVEX modes",
 )
 ax[1].legend(fontsize=6)
 hls = [k[1] for k in main]
 ax[2].plot(hls, [100 * (rows[k]["rq"][rows[k]["global"]] / kr.GLOBAL_KHZ - 1) for k in main], "o-", label="global mode")
 small = [k for k in main if k[1] <= 96]
 ax[2].plot([k[1] for k in small], [100 * (rows[k]["rq"] / fx["band_khz"] - 1).mean() for k in small], "s-", label="band mean")
-ax[2].set(xscale="log", xlabel="harmonics kept", ylabel="Rayleigh-quotient shift (%)", title="(c) energy of the AE3D modes in FAX")
+ax[2].set(xscale="log", xlabel="harmonics kept", ylabel="Rayleigh-quotient shift (%)", title="(c) energy of the AE3D modes in ALFVEX")
 ax[2].axhline(0, color="k", lw=0.5)
 ax[2].legend(fontsize=7)
 fig.savefig(OUTPUT, dpi=110, bbox_inches="tight")

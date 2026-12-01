@@ -11,7 +11,7 @@ import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import numpy as np
 
-import fax
+import alfvex
 
 RESEARCH = False  # True: 19 temperatures, slowing-down ions, the resonance table, bulk-ion Landau damping
 OMEGA = 4.0e5  # rad/s, the model TAE
@@ -28,25 +28,25 @@ density = 1.44131e17 * c3 * jnp.exp(-(c2 / c1) * jnp.tanh((r - c0) / c2))  # eq.
 mode = jnp.exp(-(((r - 0.5) / 0.0425) ** 2) / 2)
 phi = jnp.stack([mode, mode], axis=1)  # model TAE: m = 10, 11 centred on q = 1.75
 harmonics = ((10, 6), (11, 6))
-geo = fax.circular_torus(s=s, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1)
-rho = fax.mass_density(2e19, 1.00727647)
-drive = lambda ions: fax.growth_rate(OMEGA, phi, geo, harmonics, ions, rho, helical=0, nzeta=1)  # noqa: E731
-gamma = jnp.array([drive(fax.FastIons(density, t * 1e3)) for t in TEMPERATURES_KEV])
+geo = alfvex.circular_torus(s=s, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1)
+rho = alfvex.mass_density(2e19, 1.00727647)
+drive = lambda ions: alfvex.growth_rate(OMEGA, phi, geo, harmonics, ions, rho, helical=0, nzeta=1)  # noqa: E731
+gamma = jnp.array([drive(alfvex.FastIons(density, t * 1e3)) for t in TEMPERATURES_KEV])
 for t in (100.0, 200.0, 300.0, 400.0):
-    g = drive(fax.FastIons(density, t * 1e3))
+    g = drive(alfvex.FastIons(density, t * 1e3))
     print(f"T_f = {t:.0f} keV: gamma = {g / 1e3:.2f} x10^3 1/s, gamma/omega = {g / OMEGA:.3f}")
 
 if RESEARCH:
-    sd = drive(fax.FastIons(density, kind="slowing_down", **SLOWING_DOWN))
+    sd = drive(alfvex.FastIons(density, kind="slowing_down", **SLOWING_DOWN))
     print(f"slowing-down ions ({SLOWING_DOWN['birth_ev'] / 1e6:g} MeV birth): gamma = {sd / 1e3:.2f} x10^3 1/s")
-    pairs, parts = fax.growth_rate(OMEGA, phi, geo, harmonics, fax.FastIons(density, 200e3), rho, helical=0, nzeta=1, resolved=True)
+    pairs, parts = alfvex.growth_rate(OMEGA, phi, geo, harmonics, alfvex.FastIons(density, 200e3), rho, helical=0, nzeta=1, resolved=True)
     for (j, k), part in sorted(zip(pairs.tolist(), np.asarray(parts), strict=True), key=lambda x: -abs(x[1]))[:4]:
         print(f"  resonance j = {j}, k = {k}: {part / 1e3:+.3f} x10^3 1/s")
-    damping = fax.ion_landau_damping(OMEGA, phi, geo, harmonics, BULK_TEMPERATURE_EV, 2e19, helical=0, nzeta=1)
+    damping = alfvex.ion_landau_damping(OMEGA, phi, geo, harmonics, BULK_TEMPERATURE_EV, 2e19, helical=0, nzeta=1)
     print(f"bulk-ion Landau damping at {BULK_TEMPERATURE_EV / 1e3:g} keV: {damping / 1e3:.3g} x10^3 1/s")
 
 plt.figure(figsize=(4.6, 3.2))
-plt.plot(TEMPERATURES_KEV, gamma / 1e3, "k-", label="FAX (ZOW, passing only)")
+plt.plot(TEMPERATURES_KEV, gamma / 1e3, "k-", label="ALFVEX (ZOW, passing only)")
 plt.plot(list(CAS3DK_ZOW), list(CAS3DK_ZOW.values()), "o", label="CAS3D-K (ZOW), unmatched content")
 plt.axvspan(200, 500, color="0.92", label="perturbative validity doubtful above ~200 keV")
 plt.xlabel("T_f (keV)")

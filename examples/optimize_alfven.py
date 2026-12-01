@@ -1,6 +1,6 @@
 """Optimize a VMEC boundary for its Alfven spectrum at fixed quasisymmetry, with an exact Jacobian.
 
-``scipy.optimize.least_squares`` on a few boundary coefficients; one VMEX + FAX forward and one adjoint per residual row. Runs:
+``scipy.optimize.least_squares`` on a few boundary coefficients; one VMEX + ALFVEX forward and one adjoint per residual row. Runs:
 
 * qh (RESEARCH): Paul et al., J. Plasma Phys. 91, E101 (2025), eq. 7.1 on the Landreman-Paul QH deck,
   ``(A - A*)^2 + f_QS + f_iota + f_cont`` with ``f_cont`` = continuum_cost (compression_harmonics gives the gap table);
@@ -26,11 +26,11 @@ from scipy.optimize import least_squares
 from vmex.core import implicit
 from vmex.core.optimize import QuasisymmetryRatioResidual
 
-import fax
+import alfvex
 
 RESEARCH = False  # True: 16 evaluations on a finer angle grid, the QH case and two more QA objectives (continuum minima, fast-ion drive)
 RUNS = [("qa", "gap", False)] + [("qh", "gap", False), ("qa", "continuum", False), ("qa", "gap", True)] * RESEARCH  # case, modes, drive
-NS, NODES, GRID, NFEV = (16, 24, 16, 16) if RESEARCH else (16, 24, 12, 3)  # VMEC surfaces, FE nodes, angle grid, least-squares evaluations
+NS, NODES, GRID, NFEV = (16, 24, 24, 16) if RESEARCH else (16, 24, 24, 3)  # VMEC surfaces, FE nodes, angle grid, least-squares evaluations
 OUT = Path(".")  # figure folder
 
 DATA = Path(__file__).resolve().parent / "data"
@@ -41,7 +41,7 @@ CASES = {
         iota_floor=1.03,
         parameters=tuple(f"{x}{m}{n}" for m in range(4) for n in range(-2, 3) if (m, n) > (0, 0) for x in ("rc", "zs")),
         qs_weight=0.1,
-        harmonics=fax.mode_family((1, -3, 5, -7), 6, -6),
+        harmonics=alfvex.mode_family((1, -3, 5, -7), 6, -6),
     ),
     "qa": dict(
         deck="input.LandremanPaul2021_QA_lowres",
@@ -52,22 +52,22 @@ CASES = {
     ),
 }
 MODES = {  # QA global modes: the n = 1 gap modes (102-104 kHz in the 96-142 kHz gap) or the n = 0 continuum minima
-    "gap": dict(harmonics=fax.mode_family((1, -1, 3), 5), ntheta=GRID, nzeta=GRID, target_hz=103e3, count=2),
-    "continuum": dict(harmonics=fax.mode_family(0, 3, 1), ntheta=8, nzeta=8),
+    "gap": dict(harmonics=alfvex.mode_family((1, -1, 3), 5), ntheta=GRID, nzeta=GRID, target_hz=103e3, count=2),
+    "continuum": dict(harmonics=alfvex.mode_family(0, 3, 1), ntheta=16, nzeta=16),
 }
-DRIVE_MODES = dict(harmonics=fax.mode_family((1, -1, 3), 5), ntheta=GRID, nzeta=GRID, target_hz=104e3, count=4)  # four n = 1 modes
-DENSITY = {"qh": fax.mass_density(1e20), "qa": 3.4e-8}  # QA: a few hundred kHz on the 1 m device
+DRIVE_MODES = dict(harmonics=alfvex.mode_family((1, -1, 3), 5), ntheta=GRID, nzeta=GRID, target_hz=104e3, count=4)  # four n = 1 modes
+DENSITY = {"qh": alfvex.mass_density(1e20), "qa": 3.4e-8}  # QA: a few hundred kHz on the 1 m device
 FAST_ION = dict(temperature_ev=150e3, density_m3=1e15)  # drive run: Maxwellian deuterons, n_f = 1e15 (1 - s)^2 m^-3
 
 
 def classify_report(design, p0, p1, f0, f1):
     """Class of each selected mode at both ends and the first-order contract ``J dp`` against the re-solve."""
     for label, p in (("initial", p0), ("optimized", p1)):
-        r = fax.classify_modes(fax.design_geometry(p, design), design.harmonics, design.density, nodes=design.nodes, **design.options)
+        r = alfvex.classify_modes(alfvex.design_geometry(p, design), design.harmonics, design.density, nodes=design.nodes, **design.options)
         print(f"  {label} modes: f (kHz), peak s, shift, overlap, margin, localization, isolated")
         for row in zip(*r, strict=True):
             print(f"    {row[0] / 1e3:8.3f} {row[1]:6.3f} {row[2]:9.1e} {row[3]:6.3f} {row[4]:6.3f} {row[5]:6.2f}  {bool(row[6])}")
-    _, vjp = jax.vjp(lambda q: fax.design_frequencies(q, design, len(f0))[0], p0)
+    _, vjp = jax.vjp(lambda q: alfvex.design_frequencies(q, design, len(f0))[0], p0)
     predicted, actual = np.stack([vjp(e)[0] for e in jnp.eye(len(f0))]) @ np.asarray(p1 - p0), np.asarray(f1) - np.asarray(f0)
     print(f"  first order: J dp = {np.round(predicted / 1e3, 4)} kHz, re-solved df = {np.round(actual / 1e3, 4)} kHz")
 
@@ -78,10 +78,10 @@ for case, modes_kind, drive in RUNS:
     print(f"{name.upper()}:")
     eig = DRIVE_MODES if drive else MODES[modes_kind] if case == "qa" else {}
     n_modes = 4 if drive else 2 if modes_kind == "gap" else 3
-    ions = fax.FastIons(
+    ions = alfvex.FastIons(
         density=FAST_ION["density_m3"] * (1.0 - jnp.arange(1, NODES + 1) / (NODES + 1)) ** 2, temperature_ev=FAST_ION["temperature_ev"]
     )
-    design = fax.prepare_design(
+    design = alfvex.prepare_design(
         DATA / c["deck"],
         parameters=c["parameters"],
         ns=NS,
@@ -94,19 +94,19 @@ for case, modes_kind, drive in RUNS:
 
     def terms(p):
         """Every scalar the objective and the report need."""
-        state, rt = fax.design_state(p, design)
-        geo = fax.state_geometry(state, rt, design)
+        state, rt = alfvex.design_state(p, design)
+        geo = alfvex.state_geometry(state, rt, design)
         out = dict(
             aspect=implicit.aspect_ratio(state, rt),
             qs=qs.total_state(state, rt),
             iota=jnp.mean(geo.iota),
-            cont=fax.continuum_cost(geo, c["helicity"]),
+            cont=alfvex.continuum_cost(geo, c["helicity"]),
             iota_pen=jnp.sum(jnp.minimum(jnp.abs(geo.iota) - c["iota_floor"], 0.0) ** 2),
         )
         if case == "qa":
-            out["freq"] = fax.geometry_frequencies(geo, design, n_modes)[0]
+            out["freq"] = alfvex.geometry_frequencies(geo, design, n_modes)[0]
         if drive:
-            out["gamma"] = fax.geometry_growth_rates(geo, design, ions, 4, ntheta=32, nzeta=32)
+            out["gamma"] = alfvex.geometry_growth_rates(geo, design, ions, 4, cluster=True, ntheta=32, nzeta=32)
         return out
 
     p0 = jnp.zeros(len(design.names))
@@ -120,11 +120,11 @@ for case, modes_kind, drive in RUNS:
     def rows(t):
         """Each row is 1 at the start: ``(A - A*)/A*``, QS, iota, and the Alfven term."""
         if drive:
-            alfven = 10.0 * fax.drive_risk(t["gamma"]) / fax.drive_risk(t0["gamma"])
+            alfven = 10.0 * alfvex.drive_risk(t["gamma"]) / alfvex.drive_risk(t0["gamma"])
         elif case == "qh":
             alfven = jnp.sqrt(t["cont"] / t0["cont"])
         else:
-            alfven = 30.0 * jnp.sqrt(fax.window_risk(t["freq"], window, soft))
+            alfven = 30.0 * jnp.sqrt(alfvex.window_risk(t["freq"], window, soft))
         return jnp.stack(
             [
                 10.0 * (t["aspect"] / t0["aspect"] - 1.0),
@@ -179,8 +179,8 @@ for case, modes_kind, drive in RUNS:
     labels = []
     rho = DENSITY[case] * (1.0 - 0.5 * s) if case == "qh" else DENSITY[case]  # QH: a peaked profile, so branches sweep
     for ax, p, t, label in ((axes[0], p0, t0, "initial"), (axes[1], p1, t1, "optimized")):
-        geo = fax.design_geometry(p, design).interpolate(s)
-        f = np.asarray(fax.continuum(geo, np.asarray(design.harmonics) if case == "qa" else c["harmonics"], rho, 32, 64))
+        geo = alfvex.design_geometry(p, design).interpolate(s)
+        f = np.asarray(alfvex.continuum(geo, np.asarray(design.harmonics) if case == "qa" else c["harmonics"], rho, 32, 64))
         ax.plot(s, f / 1e3, ".", ms=1.5, color="0.3")
         if case == "qa":
             top = 2.0 * (window[1] if window else max(t["freq"]))
@@ -193,7 +193,7 @@ for case, modes_kind, drive in RUNS:
             cut = abs(float(t["iota"]) * c["helicity"][0] - c["helicity"][1] * geo.nfp) * vA0 / (4 * np.pi * float(geo.rmnc[0, 0]))
             top = 2.0 * cut
             ax.axhline(cut / 1e3, color="C3", ls="--", lw=1)
-            cc, dm, n = (np.asarray(x) for x in fax.compression_harmonics(geo))  # Paul's perturbative gaps, eqs. 4.5, 4.16
+            cc, dm, n = (np.asarray(x) for x in alfvex.compression_harmonics(geo))  # Paul's perturbative gaps, eqs. 4.5, 4.16
             w0 = 0.5 * np.abs(np.asarray(geo.iota)[:, None, None] * dm[:, None] - n)
             gate = 0.5 * np.abs(np.asarray(geo.iota) * c["helicity"][0] - c["helicity"][1] * geo.nfp)[:, None, None]
             width = np.where(w0 > gate, 2 * w0 * np.abs(cc), 0.0).mean(0)  # full width / w_A, surface-averaged

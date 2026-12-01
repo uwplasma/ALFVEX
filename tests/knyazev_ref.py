@@ -1,4 +1,4 @@
-"""Helpers for the precise-QA comparison with Knyazev et al. (2026): fixture reader and builder, FAX and AE3D mode comparison.
+"""Helpers for the precise-QA comparison with Knyazev et al. (2026): fixture reader and builder, ALFVEX and AE3D mode comparison.
 
 Data: DOI 10.5281/zenodo.21299907 (version 10.5281/zenodo.21299908), ``Knyazev_JPP2026.zip``, CC-BY-4.0, 1.13 GB; the archive is
 data, read with ``zipfile`` and parsed as text. ``build`` reduces it to ``tests/data/knyazev_qa.npz``.
@@ -18,9 +18,9 @@ from typing import NamedTuple
 import jax.numpy as jnp
 import numpy as np
 
-import fax
-from fax.continuum import generalized_eigh
-from fax.eigen import dense, global_matrices
+import alfvex
+from alfvex.continuum import generalized_eigh
+from alfvex.eigen import dense, global_matrices
 
 FIXTURE = Path(__file__).resolve().parent / "data" / "knyazev_qa.npz"
 RHO = 1.88e-6  # kg/m^3
@@ -40,7 +40,7 @@ def load(path=FIXTURE):
 
 def geometry_half(fx):
     """The half-mesh Boozer geometry of the fixture."""
-    return fax.Geometry.from_arrays(
+    return alfvex.Geometry.from_arrays(
         int(fx["g_nfp"]), s=fx["g_s"], xm=fx["g_xm"], xn=fx["g_xn"], iota=fx["g_iota"], G=fx["g_G"], I=fx["g_I"],
         **{k: fx["g_" + k] for k in ("bmnc", "rmnc", "zmns", "pmns", "gmnc")},
     )  # fmt: skip
@@ -51,13 +51,13 @@ def geometry(fx, nodes=49):
     return geometry_half(fx).interpolate(jnp.arange(1, nodes + 1) / (nodes + 1.0))
 
 
-def continuum_khz(fx, geo, ntheta=64, nzeta=48, parity=None):
-    """FAX continuum (kHz, sorted) on every surface of ``geo`` for the 162 AE3D harmonics.
+def continuum_khz(fx, geo, ntheta=112, nzeta=72, parity=1):
+    """ALFVEX continuum (kHz, sorted) on every surface of ``geo`` for the 162 AE3D harmonics.
 
-    ``parity=None`` is the single-sign complex basis of the ``(m, n)`` list, ``1`` the cos sector (STELLGAP's basis) and
-    ``-1`` the sin sector (AE3D's); the sectors need a grid that resolves ``2 max m`` (112 x 72).
+    ``parity=1`` (default) is the cos sector, STELLGAP's basis, ``-1`` the sin sector (AE3D's), ``"single"`` the single-sign
+    list and ``None`` ALFVEX's default (both sectors); the sectors need a grid that resolves ``2 max m`` (112 x 72).
     """
-    return np.asarray(fax.continuum(geo, jnp.asarray(fx["mn"], dtype=float), RHO, ntheta, nzeta, parity=parity)) / 1e3
+    return np.asarray(alfvex.continuum(geo, jnp.asarray(fx["mn"], dtype=float), RHO, ntheta, nzeta, parity=parity)) / 1e3
 
 
 def solve(F, G):
@@ -103,8 +103,8 @@ def rayleigh_khz(F, G, a):
     return float(np.sqrt((a.conj() @ F @ a).real / (a.conj() @ G @ a).real) / 2e3 / np.pi)
 
 
-def continuum_error(fx, ntheta=64, nzeta=48, parity=None):
-    """FAX against STELLGAP on the fixture surfaces (physical ``s`` = label - 0.02): per-surface relative L2 error of the
+def continuum_error(fx, ntheta=112, nzeta=72, parity=1):
+    """ALFVEX against STELLGAP on the fixture surfaces (physical ``s`` = label - 0.02): per-surface relative L2 error of the
     sorted branches, and the relative error of the two branches that bracket ``GLOBAL_KHZ`` (lower, upper edge of its gap)."""
     s = fx["sg_s"] - 0.02
     ok = (s > fx["g_s"][0]) & (s < fx["g_s"][-1])
@@ -118,7 +118,7 @@ def continuum_error(fx, ntheta=64, nzeta=48, parity=None):
 
 
 class Run(NamedTuple):
-    """FAX odd-sector modes of one resolution: kHz, ``G``-orthonormal vectors, dense ``F`` and ``G``, nodes, harmonics, band mask."""
+    """ALFVEX odd-sector modes of one resolution: kHz, ``G``-orthonormal vectors, dense ``F`` and ``G``, nodes, harmonics, band mask."""
 
     khz: np.ndarray
     y: np.ndarray
@@ -130,7 +130,7 @@ class Run(NamedTuple):
 
 
 def run(fx, nodes=49, harmonics=64, ntheta=64, nzeta=48):
-    """All FAX modes in the sine basis of the ``harmonics`` AE3D harmonics with the largest band energy."""
+    """All ALFVEX modes in the sine basis of the ``harmonics`` AE3D harmonics with the largest band energy."""
     geo, h = geometry(fx, nodes), fx["mn"][fx["order"][:harmonics]].astype(float)
     F, G = global_matrices(geo, h, RHO, ntheta, nzeta, parity=-1)  # AE3D's sine basis
     f, y, Gd = solve(F, G)
@@ -156,7 +156,7 @@ def compare(fx, r):
     else:  # only the global mode is stored for all 162 harmonics
         ref, g = on_nodes(fx, r, fx["global_vec"][None]), 0
     rq = np.array([rayleigh_khz(r.F, r.G, a) for a in ref])
-    ov = np.stack([overlaps(r.G, r.y, a) for a in ref])  # (AE3D modes, FAX modes)
+    ov = np.stack([overlaps(r.G, r.y, a) for a in ref])  # (AE3D modes, ALFVEX modes)
     best = ov[g].argmax()
     A = ref.reshape(len(ref), -1).T.astype(complex)
     Q = A @ np.linalg.inv(np.linalg.cholesky(A.conj().T @ r.G @ A)).conj().T  # G-orthonormal AE3D subspace
@@ -199,7 +199,7 @@ def build(archive, out=FIXTURE):
         sha[BOOZ] = hashlib.sha256(raw).hexdigest()
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "boozmn.nc").write_bytes(raw)
-            geo = fax.read_boozmn(Path(tmp) / "boozmn.nc")
+            geo = alfvex.read_boozmn(Path(tmp) / "boozmn.nc")
         names = ("bmnc", "rmnc", "zmns", "pmns", "gmnc")
         arrays = {k: np.asarray(getattr(geo, k)) for k in names}
         scale = {k: np.abs(a).max() for k, a in arrays.items()}
