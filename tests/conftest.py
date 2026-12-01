@@ -33,3 +33,10 @@ def pytest_collection_modifyitems(items):
     """Ignore the known warning of the CTOK fixture in every test."""
     for item in items:
         item.add_marker(_CTOK_EDGE)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _clear_jax_caches():
+    """Drop the compiled executables of each module after it runs: the xdist workers otherwise keep every one."""
+    yield
+    jax.clear_caches()
