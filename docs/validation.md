@@ -21,7 +21,7 @@ gate is not met or not yet run. The numbers behind each row are in the detailed 
 | AE3D CTOK TAE (337.9 kHz) | open | not reproduced; three $\iota'$ terms of AE3D v31's bending blocks differ from the energy, so the cause is unresolved |
 | Precise QA of Knyazev et al. 2026 | pass in part | continuum 3.0e-3; the archived global mode is within 2% in energy at 24-64 harmonics, with no single-mode match (overlap 0.18) |
 | Könies 2018 ITPA TAE frequency and drive | pass | 4.0610e5 rad/s; growth rates pinned to 1e-3 |
-| ITPA passing-only drive against the CAS3D-K (ZOW) curve | open | ratio 0.58-0.60; the unmatched content is not a validation |
+| ITPA passing-only drive against the CAS3D-K (ZOW) curve | open | ratio 0.585-0.605; the unmatched content is not a validation |
 | Fu-Van Dam scaling and ZOW coefficient | pass | 1e-3 |
 | Finite-$\beta$ terms | pass, restricted | real-space quadrature 0.2-0.3%; experimental |
 | Eigenvalue and drive gradients | pass | 1e-5 against finite differences; first order only |
@@ -56,7 +56,7 @@ gate is not met or not yet run. The numbers behind each row are in the detailed 
 | 3-D structure: helical relabelling of an axisymmetric torus (with and without $I$), axisymmetric limit of a 3-period description | `test_quasi_helical_relabelling_leaves_the_drive_unchanged`, `test_axisymmetric_limit_ignores_toroidal_sidebands` | 1e-4 (4e-5 measured, FFT wrap); 1e-9; the previous $n_h/\iota$ form is 17–20% off |
 | Negative $\iota$ ($\theta$-mirror), $n$-reversal ($\zeta$-mirror, co ↔ counter), amplitude and global phase, density scaling, passivity of a uniform distribution | `test_negative_iota_and_n_reversal_describe_the_same_device`, `test_amplitude_phase_density_and_passivity` | 1e-12; $\gamma < 0$ at every $\omega$ |
 | Regularizations: `boundary`, `nodes`, `FastIons.birth_width`, `guard` | `test_passing_boundary_and_node_regularizations_converge`, `test_birth_edge_smoothing_converges_quadratically`, `test_small_divisor_guard_converges_and_is_sensitive_near_rational_surfaces` | see the table below |
-| ITPA rung 2: passing-only drive vs the CAS3D-K (ZOW) curve | `test_zow_curve_is_bracketed_by_the_passing_only_drive` | ratio 0.58–0.60, 82–191 keV; unmatched content, not a validation |
+| ITPA rung 2: passing-only drive vs the CAS3D-K (ZOW) curve | `test_zow_curve_is_bracketed_by_the_passing_only_drive` | ratio 0.585–0.605, 82–191 keV; unmatched content, not a validation |
 | Drive sign rules | `test_drive_sign_and_flat_profile` | flat, peaked, hollow, $\pm n$ |
 | Drive gradients vs finite differences | `test_gradients_match_finite_differences`, `test_geometry_and_mode_gradients` | 1e-5 (density, $T_f$, $\omega$, every geometry leaf and the mode) |
 | CTOK global TAE driven | `test_ctok_global_tae_drive` | 272.8 kHz mode, $\gamma/\omega$ = 7.0e-4, 3.3e-3 at 25, 50 keV (9.2e-4, 3.6e-3 with the $n/\iota$ form) |
@@ -142,6 +142,11 @@ Apple M3 Max (14 cores), ALFVEX 2.0.0, SOLVAX 0.36.2, JAX 0.12.1, one BLAS threa
 warm forward 0.19 s (`dense-scipy`), 0.25 s (`dense-jax`), 0.026 s (`targeted`) and warm `targeted` gradient 0.044 s for CTOK;
 1.73, 1.54, 0.039 and 0.060 s for Könies. Every method reaches $\eta \le 10^{-10}$ and the `targeted` eigenvalues agree with
 `dense-scipy` to about 1e-14 (err 6.4e-15 and 1.2e-14).
+
+**GPU, one run each.** The same default run on a shared workstation (load 11-26) with an RTX A4000, JAX 0.12.1 with CUDA 12,
+against that machine's CPU: warm `targeted` forward 0.157 s (GPU) and 0.143 s (CPU) for CTOK, 0.306 and 0.187 s for Könies;
+`dense-jax` 0.193 and 0.706 s, 1.06 and 3.57 s (3.7 and 3.4 times faster on the GPU); GPU compilation 3-4 times longer. All
+methods reach $\eta \le 4.4\times10^{-11}$. At these sizes the targeted block solve gains nothing on the GPU.
 
 **Scaling** (`targeted`, from Könies $N=200$, $H=12$, 3 modes; one of $N$, $H$, modes changed at a time; the 1000-iteration
 cap is raised from SOLVAX's default of 100 so that every point can reach $\eta$; factor is one block-Thomas factorization of
@@ -647,7 +652,7 @@ tokamak gates use {func}`alfvex.circular_torus`, axisymmetric (`helical = 0`,
   | ratio | 0.585 | 0.602 | 0.586 | 0.605 |
   | $\gamma/\omega$ | 0.006 | 0.022 | 0.029 | 0.038 |
 
-  ALFVEX is a constant 0.58–0.60 of the ZOW curve over a factor 2.3 in $T_f$, and the ratio is unexplained. It is not the
+  ALFVEX is a constant 0.585–0.605 of the ZOW curve over a factor 2.3 in $T_f$, and the ratio is unexplained. It is not the
   trapped share: the prefactor checks out from first principles, and the trapped part of the drive is at most 5% at 82–191 keV (the
   ratio is flat in $T_f$, while the drive is the $v_A/3$ resonance and dies toward the trapped-passing boundary). Open candidates:
   the content of CAS3D-K's ZOW curve (a passing-only run, Könies and Kleiber 2012, is not in the reference folder) and the $O(\epsilon)$

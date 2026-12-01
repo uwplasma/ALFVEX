@@ -13,7 +13,7 @@ archive we know of; a blank means we do not know and have left it out.
 
 | Code | Geometry | Model | Fast-ion drive | Damping | Differentiable | Language, hardware | Public | Status |
 |---|---|---|---|---|---|---|---|---|
-| ALFVEX | 3-D, Boozer coordinates from VMEC | Continuum (STELLGAP form); reduced ideal-MHD global modes (AE3D weak form), restricted finite-$\beta$ terms | Perturbative, zero orbit width, passing ions | None computed; an external $\gamma_d$ can be subtracted | Yes: eigenvalues, drive and the VMEC boundary through vmex | Python, JAX; CPU, GPU not benchmarked | MIT | Active; 2.0.0 on PyPI as `alfvex` |
+| ALFVEX | 3-D, Boozer coordinates from VMEC | Continuum (STELLGAP form); reduced ideal-MHD global modes (AE3D weak form), restricted finite-$\beta$ terms | Perturbative, zero orbit width, passing ions | None computed; an external $\gamma_d$ can be subtracted | Yes: eigenvalues, drive and the VMEC boundary through vmex | Python, JAX; CPU and GPU (benchmarked once, {doc}`validation`) | MIT | Active; 2.0.0 on PyPI as `alfvex` |
 | STELLGAP | 3-D, Boozer | Low-$\beta$ continuum on each surface (Spong et al. 2003) | None | Continuum structure only | No | Fortran | ORNL-Fusion on GitHub | Last updated 2025 |
 | AE3D | 3-D, Boozer | Reduced ideal-MHD global modes, clustered frequency analysis (Spong et al. 2010) | None | None | No | Fortran | ORNL-Fusion; last updated 2019 | Not under active development |
 | FAR3D | 3-D | Reduced MHD with a gyrofluid energetic-particle model (Varela et al. 2024) | Gyrofluid | Via the gyrofluid closure | No | | No public repository | |
@@ -114,7 +114,7 @@ caveat.
 
 The drive of the ITPA test case, evaluated with the circular-model Boozer form, is 4.29, 16.39, 32.72 and 64.50 $\times10^3$
 s$^{-1}$ at 100, 200, 300 and 400 keV, and the test pins them to 1e-3. Against the CAS3D-K zero-orbit-width curve of Könies et
-al. (2018) the passing-only drive is a factor of 0.58 to 0.60 from 82 to 191 keV. The ratio is unexplained: the content of
+al. (2018) the passing-only drive is a factor of 0.585 to 0.605 from 82 to 191 keV. The ratio is unexplained: the content of
 the published curve is not fully stated, and the candidates are listed on the validation page. We do not count it as a
 validation. Independent of this comparison, ALFVEX reproduces the Fu and Van Dam Maxwellian scaling and the closed-form
 zero-orbit-width coefficient to 1e-3.

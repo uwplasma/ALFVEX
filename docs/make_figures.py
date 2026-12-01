@@ -245,7 +245,7 @@ AGREEMENT = [
     ("CAS3D, Könies TAE, vmex + finite-$\\beta$ (3.948)", 1 - 3.9482 / 4.01, None, "matched"),
     ("AE3D, CTOK TAE Rayleigh quotient (324.2 vs 338.2 kHz)", 1 - 324.2 / 338.2, None, "open"),
     ("AE3D, QA global mode, energy at 162 harmonics", 5.1e-2, None, "open"),
-    ("CAS3D-K, drive at 82-191 keV (ratio 0.58-0.60)", 0.41, None, "open"),
+    ("CAS3D-K, drive at 82-191 keV (ratio 0.585-0.605)", 0.41, None, "open"),
 ]
 
 
@@ -320,7 +320,8 @@ def readme_tae():
     geo = alfvex.circular_torus(s=s, iota=1 / (1.71 + 0.16 * s), **KONIES)
     rho = alfvex.mass_density(2e19, 1.00727647)
     out = alfvex.summary(geo, alfvex.mode_family(6, 16, 5), rho, ions=(2e19, 1.00727647), ntheta=32, nzeta=4)
-    png = alfvex.plot_summary(out, OUT / "readme_tae.png", colors=256, dpi=150)
+    with plt.rc_context({"font.size": 12}):  # the 11 in figure is shown at half size
+        png = alfvex.plot_summary(out, OUT / "readme_tae.png", colors=256, dpi=150)
     Image.open(png).save(OUT / "readme_tae.webp", lossless=True, method=6)
     png.unlink()
     print("readme_tae.webp", (OUT / "readme_tae.webp").stat().st_size // 1024, "KB")
@@ -374,11 +375,14 @@ def readme_eigenmodes():
     cont = np.asarray(alfvex.continuum(geo, h, CTOK_RHO)) / 1e3
     fig, (a, b) = plt.subplots(1, 2, figsize=(8.3, 3.4), constrained_layout=True, gridspec_kw={"width_ratios": [1.15, 1]})
     a.plot(np.asarray(geo.s), cont, ".", color="#c4c4c4", ms=1.6)
+    extent = lambda u: np.asarray(geo.s)[(u**2).sum(1) > 0.5 * (u**2).sum(1).max()][[0, -1]]  # noqa: E731  half-power radii
     for k, (f_ref, j) in enumerate(zip(ref["khz"], best, strict=True)):
-        power = (y[j] ** 2).sum(1)
-        on = np.asarray(geo.s)[power > 0.1 * power.max()]
-        a.plot([on.min(), on.max()], [khz[j]] * 2, color=BLUE, lw=2.2, solid_capstyle="butt", label="ALFVEX" if k == 0 else None)
-        a.plot([1.02], [f_ref], "<", color=ORANGE, ms=5, clip_on=False, label="AE3D" if k == 0 else None)
+        if k == 0:  # AE3D's TAE: its best nodal match (272.8 kHz) is not a match, so only AE3D's frequency is drawn
+            a.plot(extent(v[0]), [f_ref] * 2, color=ORANGE, lw=2.2, solid_capstyle="butt")
+            a.annotate("AE3D TAE, not reproduced", (extent(v[0])[0], f_ref), (0, 5), textcoords="offset points", fontsize=8, color=DARK)
+            continue
+        a.plot(extent(y[j]), [khz[j]] * 2, color=BLUE, lw=2.2, solid_capstyle="butt", label="ALFVEX" if k == 1 else None)
+        a.plot(extent(y[j]), [f_ref] * 2, color=ORANGE, lw=2.2, solid_capstyle="butt", label="AE3D" if k == 1 else None)
     a.set(xlim=(0, 1), ylim=(0, 900), xlabel="$s$", ylabel="frequency (kHz)", title="CTOK, $n = 2$: global modes on the continuum")
     a.legend(frameon=False, loc="upper left", fontsize=8.5)
     k = 2  # AE3D 384.13 kHz

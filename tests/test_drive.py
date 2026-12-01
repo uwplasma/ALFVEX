@@ -100,7 +100,7 @@ def test_koenies_2018_tae_growth_rates():
     gradient term 4.33, 16.52, 32.94, 64.85."""
     gam = np.array([tae_gamma(t) for t in (100.0, 200.0, 300.0, 400.0)])
     # regression values of this code at the atomic deuterium mass; the nuclear default moves them by 0.4e-4 to 2.5e-4
-    np.testing.assert_allclose(gam, [4.290e3, 16.39e3, 32.72e3, 64.48e3], rtol=1e-3)
+    np.testing.assert_allclose(gam, [4.290e3, 16.39e3, 32.72e3, 64.50e3], rtol=1e-3)
     np.testing.assert_allclose(gam, [4.4e3, 16.6e3, 33.1e3, 65e3], rtol=0.04)  # O(1/n) labelling change of the gradient term, ~1.5%
     assert 0.8 * 40e3 < gam[2] < 1.2 * 40e3
 
