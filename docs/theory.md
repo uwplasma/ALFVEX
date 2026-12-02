@@ -841,7 +841,7 @@ damping and electron Landau damping are not computed; subtract them as an
 external $\gamma_d$, $\gamma = \gamma_h - \gamma_d$.
 
 **Scope of the number.** Passing-only and perturbative: against the CAS3D-K zero-orbit-width curve of Könies et al. (2018) the
-Könies-case drive is 0.58–0.60 (82–191 keV), unexplained (the curve's content is not stated; open candidates in
+Könies-case drive is 0.585–0.605 (82–191 keV), unexplained (the curve's content is not stated; open candidates in
 {doc}`validation`), and $\gamma/\omega \le 4\%$ only up to 200 keV ({doc}`validation`).
 
 **Not included.** Trapped and precessing particles (their resonance is
