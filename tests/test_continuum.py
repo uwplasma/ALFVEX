@@ -164,12 +164,19 @@ def test_read_boozmn_without_jlist_numbers_rows_as_booz_xform(tmp_path):
         for name, v in a.variables.items():
             if name != "jlist":  # CTOK's rows are 2..100, every half surface up to its gap at the edge
                 b.createVariable(name, v.datatype, v.dimensions)[...] = v[...]
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
+    with pytest.warns(UserWarning, match="outer half surface 101"):  # the rows stop at 100 of ns_b = 101, as with jlist
         geo = alfvex.read_boozmn(tmp_path / "boozmn_nojlist.nc")
-    np.testing.assert_array_equal(geo.s, ref.s)
-    np.testing.assert_array_equal(geo.iota, ref.iota)
-    np.testing.assert_array_equal(geo.G, ref.G)
+    for name in ("s", "iota", "G", "I", "bmnc"):
+        np.testing.assert_array_equal(getattr(geo, name), getattr(ref, name))
+    with Dataset(tmp_path / "boozmn_nojlist.nc") as a, Dataset(tmp_path / "boozmn_bare.nc", "w") as b:  # neither jlist nor ns_b
+        for name, dim in a.dimensions.items():
+            b.createDimension(name, len(dim))
+        for name, v in a.variables.items():
+            if name != "ns_b":
+                b.createVariable(name, v.datatype, v.dimensions)[...] = v[...]
+    bare = alfvex.read_boozmn(tmp_path / "boozmn_bare.nc")  # ns is then the last row, 100
+    np.testing.assert_allclose(bare.s, (np.arange(2, 101) - 1.5) / 99)
+    np.testing.assert_array_equal(bare.I, ref.I)
 
 
 def test_circular_torus_is_traceable_and_frequency_scales_with_B0():
