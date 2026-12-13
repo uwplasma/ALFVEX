@@ -139,6 +139,7 @@ def classify_modes(
     result serves selection and reporting and is not differentiable.
     """
     rho = jnp.asarray(density, dtype=float)  # a profile on geo.s goes to the nodes, held constant beyond its ends
+    check(rho.ndim == 0 or rho.shape == geo.s.shape, "density must be a scalar or have one value per surface")
     at = lambda g: rho if rho.ndim == 0 else jnp.interp(g.s, geo.s, rho)  # noqa: E731
     solve = lambda n, k: eigenmodes((g := _nodes(geo, n)), harmonics, at(g), count=k, **options)  # noqa: E731
     coarse, fine = solve(nodes, count), solve(2 * nodes + 1, 2 * count + 4)  # twice the nodes: twice the continuum modes per window
