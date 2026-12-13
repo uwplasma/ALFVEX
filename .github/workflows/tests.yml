@@ -185,7 +185,7 @@ jobs:
           cache-local-path: ${{ runner.temp }}/uv-cache
       - run: |
           uv venv "$RUNNER_TEMP/venv"
-          uv pip install --python "$RUNNER_TEMP/venv/bin/python" -e ".[dev,vmex]"
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" -e ".[dev,vmex]" pytest-xdist pytest-cov
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -194,7 +194,7 @@ jobs:
           restore-keys: jax-${{ runner.os }}-full-
       - run: ruff check . && ruff format --check .
       - run: uvx cffconvert --validate
-      - run: python -m coverage run --branch --source=src/alfvex -m pytest -q -m 'not scheduled'
+      - run: python -m pytest -q -n 2 -m 'not scheduled' --cov=src/alfvex --cov-branch --cov-report=
       - run: python -m coverage report -m
       - run: |
           python -m coverage json -q
