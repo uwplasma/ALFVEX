@@ -250,3 +250,18 @@ def test_traceback_flag_works_after_the_subcommand(tmp_path):
 
 def test_a_mapping_case_may_give_a_tuple_where_a_list_is_expected():
     assert alfvex.load({"geometry": {"surfaces": (0.9,)}})["geometry"]["surfaces"] == [0.9]
+
+
+def test_inputs_rejected_by_frequency_hz_fast_ions_and_the_toml_target():
+    """Accepted before: a negative or NaN target_hz in frequency_hz (squared into a positive target), a negative fast-ion density,
+    a birth width that turns the Gauss-Hermite normalisation NaN, and a negative target_khz (read as "every mode")."""
+    geo, h, rho = alfvex.circular_torus(), alfvex.mode_family(1, 3), 3.4e-8
+    for bad in (-1e5, 0.0, float("nan")):
+        with pytest.raises(ValueError, match="target_hz"):
+            alfvex.frequency_hz(geo, h, rho, target_hz=bad, count=2)
+    for kw, match in ((dict(density=-1e17), "density"), (dict(birth_width=0.2), "birth_width"), (dict(birth_width=0.0), "birth_width")):
+        with pytest.raises(ValueError, match=match):
+            alfvex.FastIons(**kw)
+    assert alfvex.FastIons(birth_width=0.16).birth_width == 0.16
+    with pytest.raises(ValueError, match="target_khz"):
+        alfvex.run({"run": {"task": "eigenmodes", "target_khz": -100.0}}, save=False)

@@ -86,6 +86,11 @@ class FastIons:
         check(
             not isinstance(self.charge, (int, float, np.ndarray, jax.Array)) or jnp.all(self.charge != 0), "FastIons.charge must not be 0"
         )
+        number = lambda v: isinstance(v, (int, float, np.ndarray, jax.Array))  # noqa: E731
+        check(not number(self.density) or jnp.all(jnp.isfinite(self.density) & (self.density >= 0)), "FastIons.density must be >= 0")
+        edge = 1 / np.abs(np.polynomial.hermite.hermgauss(24)[0]).max()  # the smoothed birth edge stays above v = 0 at every node
+        width = not number(self.birth_width) or jnp.all((self.birth_width > 0) & (self.birth_width < edge))
+        check(width, f"FastIons.birth_width must lie in (0, {edge:.4f})")
 
 
 jax.tree_util.register_dataclass(
