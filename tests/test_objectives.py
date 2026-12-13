@@ -70,6 +70,10 @@ def test_dense_frequencies_of_every_mode_are_not_rejected():
     for bad in (0, 5):
         with pytest.raises(ValueError, match="mode_count"):
             alfvex.geometry_frequencies(geo, d, bad)
+    tangent = jax.tree_util.tree_map(lambda a: 1e-3 * a, geo)  # the tangents were NaN too
+    assert np.isfinite(jax.jvp(lambda g: alfvex.geometry_frequencies(g, d, 4)[0], (geo,), (tangent,))[1]).all()
+    with pytest.raises(ValueError, match="mode_count"):  # with a target, the modes solved are count
+        alfvex.geometry_frequencies(geo, Design("", (), (), HARMONICS, RHO, 24, {**OPTIONS, "count": 2}), 3)
 
 
 def test_selected_frequencies_carry_status_and_unconverged_solves_are_rejected():
