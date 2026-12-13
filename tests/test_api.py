@@ -259,9 +259,11 @@ def test_inputs_rejected_by_frequency_hz_fast_ions_and_the_toml_target():
     for bad in (-1e5, 0.0, float("nan")):
         with pytest.raises(ValueError, match="target_hz"):
             alfvex.frequency_hz(geo, h, rho, target_hz=bad, count=2)
-    for kw, match in ((dict(density=-1e17), "density"), (dict(birth_width=0.2), "birth_width"), (dict(birth_width=0.0), "birth_width")):
+    bad_ions = [dict(density=-1e17), dict(density=float("nan")), *(dict(birth_width=w) for w in (0.0, 0.1665, 0.2, float("nan")))]
+    for kw, match in ((kw, next(iter(kw))) for kw in bad_ions):
         with pytest.raises(ValueError, match=match):
             alfvex.FastIons(**kw)
     assert alfvex.FastIons(birth_width=0.16).birth_width == 0.16
-    with pytest.raises(ValueError, match="target_khz"):
-        alfvex.run({"run": {"task": "eigenmodes", "target_khz": -100.0}}, save=False)
+    for bad in (-100.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="target_khz"):
+            alfvex.run({"run": {"task": "eigenmodes", "target_khz": bad}}, save=False)
