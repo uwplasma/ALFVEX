@@ -488,13 +488,16 @@ def frequency_hz(
     The stable frequency is 0 if the mean ``omega^2 <= 0``; ``growth=True`` returns ``sqrt(-mean omega^2)`` (1/s)
     instead. Both have finite gradients. With a target the result is NaN unless the solve converged to ``tol``.
     ``options`` are ``count``, ``iters`` and ``tol`` for the targeted solve, ``parity`` (as in :func:`eigenmodes`) and the
-    grid sizes.
+    grid sizes. ``0 <= start < stop`` and, with a target, ``stop <= count``, else ``ValueError``.
     """
     solver, grid = split_solver(options)
     parity = grid.pop("parity", None)
+    count = solver.get("count", 8)
+    check(0 <= start < stop and (target_hz is None or stop <= count), f"need 0 <= start < stop <= count, got {start}, {stop}, {count}")
     blocks = spectral_blocks(geo, harmonics, parity)
     if len(blocks) == 1:  # one pencil: the cluster mean keeps exact first derivatives through crossings inside it
         F, G = global_matrices(geo, blocks[0].harmonics, density, parity=blocks[0].parity, **grid)
+        check(stop <= F.diag.shape[0] * F.diag.shape[1], f"stop={stop} exceeds the {F.diag.shape[0] * F.diag.shape[1]} unknowns")
         if target_hz is None:
             mean = eigenvalue_mean(dense(F), dense(G), start, stop)
         else:
@@ -502,5 +505,6 @@ def frequency_hz(
     else:
         target = None if target_hz is None else (2 * jnp.pi * target_hz) ** 2
         lam, _, status = solve(geo, harmonics, density, target, **solver, parity=parity, vectors=False, **grid)
+        check(stop <= lam.shape[0], f"stop={stop} exceeds the {lam.shape[0]} unknowns")
         mean = jnp.mean(lam[start:stop]) + (0.0 if target is None else jnp.where(status.converged, 0.0, jnp.nan))
     return _growth(mean) if growth else _hz(mean)
