@@ -274,6 +274,15 @@ def test_mode_record_round_trip_and_time_sign(tmp_path):
         mirrored = np.imag(np.sum(1j * np.conj(x) * phase(-r["m"], -r["n"], 1), 1))
         signed = np.imag(np.sum(1j * x * np.exp(1j * (r["m"] * th[:, None] - r["n"] * ze[:, None] - w * t[:, None])), 1))
         np.testing.assert_allclose([mirrored, signed], [ours, ours], atol=1e-12)
+        # alpha (delta A = alpha B, E_par = 0) and delta B^s ~ G d_theta alpha - I d_zeta alpha, from ALFVEX's -i omega and the
+        # orbit code's +i omega with map (-m, -n), i conj(x): alpha_h = (m iota - n) phi_h / (omega (G + iota I)) here
+        iota, G, I = (np.asarray(getattr(geo, a))[k][:, None] for a in ("iota", "G", "I"))  # noqa: E741
+        for d in (0, 1, 2):  # alpha, d_theta alpha, d_zeta alpha
+            dm = lambda m, n, d=d: (1, 1j * m, -1j * n)[d]  # noqa: E731
+            a_ours = np.real(np.sum(dm(r["m"], r["n"]) * (r["m"] * iota - r["n"]) * x * phase(r["m"], r["n"], -1), 1))
+            m_e, n_e = -r["m"], -r["n"]
+            a_code = np.imag(np.sum(dm(m_e, n_e) * (n_e - m_e * iota) * 1j * np.conj(x) * phase(m_e, n_e, 1), 1))
+            np.testing.assert_allclose(a_code / (w * (G + iota * I))[:, 0], a_ours / (w * (G + iota * I))[:, 0], atol=1e-12)
         ratio = np.sum(y[i][k] * phase(r["m"], r["n"], -1), 1) / np.sum(x * phase(r["m"], r["n"], -1), 1)
         np.testing.assert_allclose(ratio, ratio[0], rtol=1e-10)  # the same mode up to one complex factor
     # an n = 0 family of a symmetric torus solves in cosine and sine sectors: standing waves

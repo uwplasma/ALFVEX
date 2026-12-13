@@ -146,7 +146,9 @@ def mode_record(geo: Geometry, harmonics: Any, density: Any, modes: Any, path: s
     ``(1/4) int rho |grad phi_c|^2 / B^2 dV`` of the complex potential ``phi_c = sum x exp(i(m theta - n zeta))``, the time average
     of the E x B kinetic energy of a travelling mode, which sets the amplitude from a target energy. A code that writes
     ``Re sum a exp(i(m theta - n zeta + omega t))`` with ``omega > 0`` takes harmonic ``(-m, -n)`` with ``a = conj(x)``, or
-    keeps ``(m, n)`` and ``a = x`` with ``-omega`` (for ``Im sum``, multiply ``a`` by ``i``). ``grid`` (``ntheta``,
+    keeps ``(m, n)`` and ``a = x`` with ``-omega`` (for ``Im sum``, multiply ``a`` by ``i``). Ideal ``E_par = 0`` with
+    ``delta A = alpha B`` gives ``alpha_h = (m iota - n) x_h / (omega (G + iota I))`` here, the same field as the other
+    convention's formula after the map. ``grid`` (``ntheta``,
     ``nzeta``) must be that of the solve. With ``path`` the record is also written with :func:`numpy.savez`.
     """
     sectors = {b.parity in (1, -1) for b in spectral_blocks(geo, np.asarray(harmonics, dtype=float))}
