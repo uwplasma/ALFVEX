@@ -285,8 +285,10 @@ def test_mode_record_round_trip_and_time_sign(tmp_path):
             np.testing.assert_allclose(a_code / (w * (G + iota * I))[:, 0], a_ours / (w * (G + iota * I))[:, 0], atol=1e-12)
         ratio = np.sum(y[i][k] * phase(r["m"], r["n"], -1), 1) / np.sum(x * phase(r["m"], r["n"], -1), 1)
         np.testing.assert_allclose(ratio, ratio[0], rtol=1e-10)  # the same mode up to one complex factor
-    # an n = 0 family of a symmetric torus solves in cosine and sine sectors: standing waves
+    # an n = 0 family of a symmetric torus solves in cosine and sine sectors (standing waves): refused for now
     standing = alfvex.eigenmodes(geo, alfvex.mode_family(0, 3, 1), rho, target_hz=2e4, count=2, **grid)
-    assert str(alfvex.mode_record(geo, alfvex.mode_family(0, 3, 1), rho, standing, **grid)["kind"]) == "standing"
-    with pytest.raises(ValueError, match="one family"):
-        alfvex.mode_record(geo, alfvex.mode_family((0, 6), 3, 1), rho, standing, **grid)
+    with pytest.raises(ValueError, match="travelling modes only"):
+        alfvex.mode_record(geo, alfvex.mode_family(0, 3, 1), rho, standing, **grid)
+    for bad, match in ((modes._replace(omega2=-modes.omega2), "omega"), (modes._replace(structures=0 * modes.structures), "nonzero")):
+        with pytest.raises(ValueError, match=match):
+            alfvex.mode_record(geo, h, rho, bad, **grid)

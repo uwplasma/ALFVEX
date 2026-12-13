@@ -136,30 +136,32 @@ CONVENTION = "phi = Re sum_j x_j(s) exp(i(m_j theta - n_j zeta - omega t)), Booz
 
 
 def mode_record(geo: Geometry, harmonics: Any, density: Any, modes: Any, path: str | Path | None = None, **grid: Any) -> dict[str, Any]:
-    """The modes of :func:`alfvex.eigenmodes` as a record for orbit codes, on the default (both-sign) basis.
+    """The travelling modes of :func:`alfvex.eigenmodes` as a record for orbit codes, on the default (both-sign) basis.
 
-    ``kind = "travelling"``: :data:`CONVENTION` holds, with rows that a block folded from ``(-m, -n)`` unfolded
-    (:func:`alfvex.eigen.travelling`), so ``m`` and ``n`` may be negative. ``kind = "standing"`` (cosine and sine sectors of a
-    stellarator-symmetric family): ``phi = cos(omega t) Re sum x exp(i(m theta - n zeta))``, the same for either sign of
-    ``omega``. A list whose families give both kinds raises ``ValueError``. Each mode is scaled to ``max |x| = 1`` (volts per
-    unit amplitude) with its largest coefficient real and positive, which fixes the origin of ``t``. ``energy`` (J at 1 V) is
-    ``(1/4) int rho |grad phi_c|^2 / B^2 dV`` of the complex potential ``phi_c = sum x exp(i(m theta - n zeta))``, the time average
-    of the E x B kinetic energy of a travelling mode, which sets the amplitude from a target energy. A code that writes
-    ``Re sum a exp(i(m theta - n zeta + omega t))`` with ``omega > 0`` takes harmonic ``(-m, -n)`` with ``a = conj(x)``, or
-    keeps ``(m, n)`` and ``a = x`` with ``-omega`` (for ``Im sum``, multiply ``a`` by ``i``). Ideal ``E_par = 0`` with
-    ``delta A = alpha B`` gives ``alpha_h = (m iota - n) x_h / (omega (G + iota I))`` here, the same field as the other
-    convention's formula after the map. ``grid`` (``ntheta``,
-    ``nzeta``) must be that of the solve. With ``path`` the record is also written with :func:`numpy.savez`.
+    :data:`CONVENTION` holds on the returned harmonics: rows that a block folded from ``(-m, -n)`` are unfolded
+    (:func:`alfvex.eigen.travelling`), so ``m`` and ``n`` may be negative. Cosine and sine sector modes (standing waves of a
+    stellarator-symmetric self-conjugate family) are refused with ``ValueError`` for now, as are modes with ``omega^2 <= 0``
+    or an all-zero structure. Each mode is scaled to ``max |x| = 1`` (volts per unit amplitude) with its largest coefficient
+    real and positive, which fixes the origin of ``t``. ``energy`` (J at 1 V) is ``(1/4) int rho |grad phi_c|^2 / B^2 dV`` of
+    ``phi_c = sum x exp(i(m theta - n zeta))``, the time-averaged E x B kinetic energy, which sets the amplitude from a target
+    energy. A code that writes ``Re sum a exp(i(m theta - n zeta + omega t))`` with ``omega > 0`` takes harmonic ``(-m, -n)``
+    with ``a = conj(x)``, or keeps ``(m, n)`` and ``a = x`` with ``-omega`` (for ``Im sum``, multiply ``a`` by ``i``). Ideal
+    ``E_par = 0`` with ``delta A = alpha B`` gives ``alpha_h = (m iota - n) x_h / (omega (G + iota I))`` here, the same field as
+    the other convention's formula after the map. ``grid`` (``ntheta``, ``nzeta``) must be that of the solve. With ``path``
+    the record is also written with :func:`numpy.savez`.
     """
-    sectors = {b.parity in (1, -1) for b in spectral_blocks(geo, np.asarray(harmonics, dtype=float))}
-    check(len(sectors) == 1, "the list holds sector (standing) and travelling families: record one family at a time")
+    blocks = spectral_blocks(geo, np.asarray(harmonics, dtype=float))
+    check(not any(b.parity in (1, -1) for b in blocks), "mode_record takes travelling modes only: sector modes are not supported yet")
+    w2 = np.asarray(modes.omega2)
+    check(np.all(np.isfinite(w2) & (w2 > 0)), "mode_record needs omega^2 > 0 for every mode")
     h, x = travelling(geo, harmonics, modes.structures)
     big = jnp.take_along_axis(x.reshape(len(x), -1), jnp.argmax(jnp.abs(x).reshape(len(x), -1), 1)[:, None], 1)[:, 0]
+    check(np.all(np.isfinite(np.asarray(big)) & (np.abs(np.asarray(big)) > 0)), "every mode structure must be finite and nonzero")
     x = x * (jnp.conj(big) / jnp.abs(big) ** 2)[:, None, None]
     inertia = global_matrices(geo, h, density, **grid)[1]
     energy = jnp.pi**2 / MU0 * jax.vmap(lambda y: _quad(y[..., None], inertia)[0])(x)
-    record = dict(convention=CONVENTION, s=geo.s, m=h[:, 0].astype(int), n=h[:, 1].astype(int), x=x, omega=jnp.sqrt(modes.omega2))
-    record.update(kind="standing" if sectors.pop() else "travelling", energy=energy, converged=modes.status.converged)
+    record = dict(convention=CONVENTION, s=geo.s, m=h[:, 0].astype(int), n=h[:, 1].astype(int), x=x, omega=jnp.sqrt(w2))
+    record.update(kind="travelling", energy=energy, converged=modes.status.converged)
     record = {key: np.asarray(value) for key, value in record.items()}
     if path is not None:
         np.savez(path, **record)
