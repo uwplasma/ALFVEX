@@ -250,3 +250,34 @@ def test_traceback_flag_works_after_the_subcommand(tmp_path):
 
 def test_a_mapping_case_may_give_a_tuple_where_a_list_is_expected():
     assert alfvex.load({"geometry": {"surfaces": (0.9,)}})["geometry"]["surfaces"] == [0.9]
+
+
+def test_mode_record_round_trip_and_time_sign(tmp_path):
+    """A record written and read back gives the potential of the modes, read in the +omega t convention of an orbit code by either
+    exact map (harmonic (-m, -n) with conj(x), or (m, n) with -omega), with the phase velocity of the ALFVEX mode."""
+    s = (jnp.arange(60) + 0.5) / 60
+    geo = alfvex.circular_torus(s=s, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1)
+    h, rho, grid = alfvex.mode_family(6, 13, 9), alfvex.mass_density(2e19, 1.00727647), dict(ntheta=16, nzeta=4)
+    modes = alfvex.eigenmodes(geo, h, rho, target_hz=6.46e4, count=3, **grid)
+    alfvex.mode_record(geo, h, rho, modes, tmp_path / "modes.npz", **grid)
+    r = dict(np.load(tmp_path / "modes.npz"))
+    assert str(r["convention"]) == alfvex.io.CONVENTION and str(r["kind"]) == "travelling"
+    y = np.asarray(modes.structures)
+    big = np.abs(y).reshape(3, -1).max(1)
+    np.testing.assert_allclose(r["energy"] * big**2, np.pi**2 / MU0, rtol=1e-10)  # y is G-normalised: y^H G y = 1
+    rng = np.random.default_rng(0)
+    k, th, ze, t = rng.integers(0, 60, 8), *rng.uniform(0, 2 * np.pi, (2, 8)), rng.uniform(0, 1e-4, 8)
+    for i in range(3):
+        w, x = r["omega"][i], r["x"][i][k]  # (points, harmonics)
+        phase = lambda m, n, sign, w=w: np.exp(1j * (m * th[:, None] - n * ze[:, None] + sign * w * t[:, None]))  # noqa: E731
+        ours = np.real(np.sum(x * phase(r["m"], r["n"], -1), 1))
+        mirrored = np.imag(np.sum(1j * np.conj(x) * phase(-r["m"], -r["n"], 1), 1))
+        signed = np.imag(np.sum(1j * x * np.exp(1j * (r["m"] * th[:, None] - r["n"] * ze[:, None] - w * t[:, None])), 1))
+        np.testing.assert_allclose([mirrored, signed], [ours, ours], atol=1e-12)
+        ratio = np.sum(y[i][k] * phase(r["m"], r["n"], -1), 1) / np.sum(x * phase(r["m"], r["n"], -1), 1)
+        np.testing.assert_allclose(ratio, ratio[0], rtol=1e-10)  # the same mode up to one complex factor
+    # an n = 0 family of a symmetric torus solves in cosine and sine sectors: standing waves
+    standing = alfvex.eigenmodes(geo, alfvex.mode_family(0, 3, 1), rho, target_hz=2e4, count=2, **grid)
+    assert str(alfvex.mode_record(geo, alfvex.mode_family(0, 3, 1), rho, standing, **grid)["kind"]) == "standing"
+    with pytest.raises(ValueError, match="one family"):
+        alfvex.mode_record(geo, alfvex.mode_family((0, 6), 3, 1), rho, standing, **grid)
