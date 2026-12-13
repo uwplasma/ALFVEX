@@ -155,7 +155,8 @@ def test_circular_torus_jacobian_includes_the_toroidal_current():
     for kw in (dict(current=True), dict(pressure=[2e4, -2e4])):
         geo = alfvex.circular_torus(s=s, major_radius=10.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1, **kw)
         assert float(jnp.max(geo.I)) > 0
-        np.testing.assert_allclose(geo.gmnc[:, 0], (geo.G + geo.iota * geo.I) / 9.0, rtol=1e-14)
+        D = geo.G + geo.iota * geo.I
+        np.testing.assert_allclose(geo.gmnc[:, :2], jnp.stack([D / 9.0, 2 * D * 0.1 * jnp.sqrt(s) / 9.0], 1), rtol=1e-14)
 
 
 def test_circular_torus_is_traceable_and_frequency_scales_with_B0():
