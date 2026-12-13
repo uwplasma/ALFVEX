@@ -66,6 +66,12 @@ def test_classification_takes_a_density_profile_and_the_parity_of_its_solve(monk
     h, rho, opts = jnp.array([[1.0, 1.0]]), alfvex.mass_density(1e19, 2.0), dict(nodes=40, count=6, ntheta=8, nzeta=4)
     flat = classify_modes(geo, h, rho * jnp.ones(40), **opts)
     np.testing.assert_allclose(flat.frequency_hz, classify_modes(geo, h, rho, **opts).frequency_hz, rtol=1e-12)
+    # a varying profile reaches both node grids: f ~ rho^(-1/2), so the frequencies lie between those of its extremes
+    lo, hi = (classify_modes(geo, h, r, **opts).frequency_hz for r in (4 * rho, rho))
+    f = classify_modes(geo, h, rho * (1 + 3 * geo.s), **opts).frequency_hz
+    assert np.all((lo < f) & (f < hi))
+    with pytest.raises(ValueError, match="density"):
+        classify_modes(geo, h, rho * jnp.ones(39), **opts)
     seen = []
     real = alfvex.objectives.continuum
     monkeypatch.setattr(alfvex.objectives, "continuum", lambda *a, **k: seen.append(k.get("parity")) or real(*a, **k))
