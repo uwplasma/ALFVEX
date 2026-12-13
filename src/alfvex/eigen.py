@@ -98,7 +98,8 @@ def global_matrices(
     parity: int | None = None,
 ) -> tuple[Blocks, Blocks]:
     """Bending ``F`` and inertia ``G`` (``w^2`` in rad^2/s^2); surfaces must lie strictly inside ``(0, 1)``. ``ntheta`` and
-    ``nzeta`` default to the smallest unaliased grid, at least 32 (:func:`alfvex.continuum.grid_size`).
+    ``nzeta`` default to the smallest unaliased grid, at least 32 (:func:`alfvex.continuum.grid_size`); a grid that aliases the
+    harmonics raises ``ValueError``, as in :func:`alfvex.continuum.continuum_matrices`.
 
     ``finite_beta`` (restricted, experimental: no sound or full-MHD claim) adds the Hermitian parts of the ``J_par`` (kink)
     and pressure-curvature terms of ``delta W`` (see :func:`equilibrium_currents` and ``docs/theory.md``, section 4)::
@@ -112,7 +113,7 @@ def global_matrices(
     check_modes(geo, h, density)
     check(jnp.all((geo.s > 0) & (geo.s < 1)), "surfaces must lie strictly inside (0, 1)")
     h, project = parity_basis(geo, h, parity)
-    ntheta, nzeta = grid_size(harmonics, ntheta, nzeta, parity, geo.nfp)
+    ntheta, nzeta = grid_size(harmonics, ntheta, nzeta, parity, geo.nfp, strict=True)
     period = field_period(geo, nzeta)
     F, G = _global_matrices(geo, surface_grid(geo, ntheta, nzeta, period), h, density, finite_beta, period)
     if (guard := fact_guard(geo)) is not None:

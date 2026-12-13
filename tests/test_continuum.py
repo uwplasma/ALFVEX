@@ -163,6 +163,9 @@ def test_inputs_are_validated_on_the_host():
     assert np.isfinite(alfvex.continuum(alfvex.circular_torus(epsilon_B=0.1), h, rho, 17, 4)).all()
     with pytest.raises(ValueError, match="aliases"):
         alfvex.continuum(geo, [[1.0, 0.0], [1.0, 2.0]], rho, 32, 4, parity="single")  # by default n = 0 and 2 are separate blocks
+    for solve in (global_matrices, lambda *a, **k: alfvex.eigenmodes(*a, target_hz=1e5, count=2, **k)):
+        with pytest.raises(ValueError, match="aliases"):  # the global operator used to accept it
+            solve(geo, h, rho, ntheta=8, nzeta=4)
     with pytest.raises(ValueError, match="density"):
         alfvex.continuum(geo, h, 0.0, 32, 4)
     with pytest.raises(ValueError, match="increasing"):
