@@ -446,7 +446,11 @@ def summary(
     is searched for **local gaps**: avoided crossings of adjacent branches, each with a frequency band and the radial range
     ``s_range`` where that band is open. Each branch is labelled by its own dominant harmonic at the crossing, and a gap is
     kept only if the two harmonics cross there: ``k_par R = n - m iota`` of opposite signs and magnitudes within a factor
-    two (Spong et al. 2003), one gap per pair. Gaps are typed from the two harmonics:
+    two (Spong et al. 2003), one gap per pair. A listed row also stands for its conjugate ``(-m, -n)``: where the field couples
+    ``(m_a, n_a)`` to ``(-m_b, -n_b)`` (``n_a + n_b`` a multiple of ``nfp``, zero if axisymmetric), the crossing shows between
+    listed branches of the same sign, and the gap is typed from ``(m_a + m_b, n_a + n_b)`` (``conjugate`` is then true). A row
+    and its own conjugate are degenerate at every radius, so their splitting is not an avoided crossing and is not reported.
+    Gaps are typed from the two harmonics:
     TAE (``dm = 1``), EAE (``dm = 2``), NAE (``|dm| >= 3``), MAE (``dm = 0``), HAE (``dn != 0``), and BAE when either branch
     holds a tenth of its energy in the sound displacement (the sound continuum splits one Alfven harmonic).
     Gaps whose harmonics include the highest ``|m|`` of their family are truncation artefacts and dropped (the resonant
@@ -466,7 +470,7 @@ def summary(
 
     Returns ``harmonics``, density fields, ``alfven_khz`` (``v_A / 2 pi R_0`` on the innermost surface), ``window_khz``,
     ``gaps`` (``center_khz``, ``width_khz``, ``low_khz``, ``high_khz``, ``s``, ``s_range``, ``iota``, ``type``,
-    ``harmonics``, ``family``), ``mode`` (``frequency_khz``, ``peak_s``, ``support``, ``family``, ``gap``, ``converged``,
+    ``harmonics``, ``family``, ``conjugate``), ``mode`` (``frequency_khz``, ``peak_s``, ``support``, ``family``, ``gap``, ``converged``,
     ``residual``, ``structure`` (phase-aligned, real, shape ``(surfaces, family harmonics)``), ``harmonics``,
     ``cross_section`` (``R``, ``Z``, ``phi`` at ``zeta = 0``)), ``mode_reason``, ``family`` (the index drawn by
     :func:`alfvex.plot.plot_summary`) and ``profiles`` (``s``, ``iota``, ``families``: ``harmonics``, ``continuum_khz``,
@@ -482,7 +486,7 @@ def summary(
     f_alfven = B0 / np.sqrt(4e-7 * np.pi * float(np.ravel(rho)[0])) / (2 * np.pi * R0) / 1e3
     edge_i = max(1, int(np.ceil(edge * len(s))))
     window = (0.0, max(2, geometry.nfp) * f_alfven) if window is None else window
-    families, gaps = [], []
+    families, gaps, axisym = [], [], axisymmetric(geometry)
     for fi, rows in enumerate(mode_families(geometry, h)):
         hf, H = h[rows], len(rows)
         spectra = [_spectrum(geometry, hf, rho, None, grid)]  # gaps and crossings of the shear-Alfven modes
@@ -507,8 +511,12 @@ def summary(
                 if sound != bool(with_sound) or (not sound and (ua == ub or mmax in (abs(ma), abs(mb)))):
                     continue
                 ka, kb = na - ma * iota[i], nb - mb * iota[i]  # k_par R of the two branches
-                if not sound and (ka * kb >= 0 or not 0.5 <= abs(ka / kb) <= 2):
+                # a listed row stands for (m, n) and (-m, -n) together; where the field couples (ma, na) to (-mb, -nb) (na + nb
+                # a multiple of nfp, or zero when axisymmetric), the crossing is between same-sign listed k_par
+                conj = not sound and ka * kb > 0 and (na + nb == 0 if axisym else (na + nb) % geometry.nfp == 0)
+                if not sound and ((ka * kb >= 0 and not conj) or not 0.5 <= abs(ka / kb) <= 2):
                     continue  # not two counter-propagating branches meeting: sorted neighbours, no crossing
+                dm, dn = (ma + mb, na + nb) if conj else (ma - mb, na - nb)
                 if center < 0.05 * f_alfven or high - low < 0.01 * f_alfven or not window[0] <= center <= window[1]:
                     continue
                 gaps.append(
@@ -520,8 +528,9 @@ def summary(
                         s=float(s[i]),
                         s_range=[float(s[a]), float(s[b])],
                         iota=float(iota[i]),
-                        type=_gap_type(int(abs(ma - mb)), round(abs(na - nb) / geometry.nfp), sound),
+                        type=_gap_type(int(abs(dm)), round(abs(dn) / geometry.nfp), sound),
                         harmonics=[[int(ma), int(na)], [int(mb), int(nb)]],
+                        conjugate=conj,
                         family=fi,
                     )
                 )

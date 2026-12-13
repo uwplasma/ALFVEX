@@ -277,3 +277,19 @@ def test_summary_rejections_and_sound(tmp_path, monkeypatch):
     assert out["sound"] and any(g["type"] == "BAE" for g in out["gaps"])
     assert out["mode"] is None or out["gaps"][out["mode"]["gap"]]["type"] != "BAE"
     assert alfvex.plot_summary(out, tmp_path / "sound.png").exists()
+
+
+def test_summary_finds_a_gap_listed_through_a_conjugate_row():
+    """The TAE of (1, 1) and (0, 1) at iota = 2, listed once as (0, 1) and once as its conjugate (0, -1): the listed branches then
+    have k_par of the same sign, and the gap was dropped. Both listings now give the same TAE."""
+    s = (jnp.arange(48) + 0.5) / 48
+    geo = alfvex.circular_torus(s=s, iota=1.8 + 0.4 * s, epsilon_B=0.1)
+    rho = alfvex.mass_density(1e19, 2.0)
+    found = []
+    for rows in ([[1, 1], [2, 1], [0, 1]], [[1, 1], [2, 1], [0, -1]]):
+        tae = [g for g in alfvex.summary(geo, np.array(rows, float), rho, ntheta=16, nzeta=4)["gaps"] if g["type"] == "TAE"]
+        assert len(tae) == 1
+        found.append(tae[0])
+    direct, mirrored = found
+    assert not direct["conjugate"] and mirrored["conjugate"] and mirrored["harmonics"] == [[1, 1], [0, -1]]
+    assert mirrored["center_khz"] == pytest.approx(direct["center_khz"], rel=1e-9) and mirrored["s"] == direct["s"]
