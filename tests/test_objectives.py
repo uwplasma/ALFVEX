@@ -59,6 +59,19 @@ def test_uniform_field_modes_are_all_continuum_like():
     assert r.shift.max() < 0.01 and r.overlap.min() > 0.95  # refinement alone does not tell them apart at this resolution
 
 
+def test_dense_frequencies_of_every_mode_are_not_rejected():
+    """Without a target, ``mode_count`` equal to the number of modes read ``lam[mode_count]`` clamped to the last value: a zero
+    gap, so every frequency came back NaN."""
+    geo = konies()
+    d = Design("", (), (), HARMONICS[:1], RHO, 4, dict(ntheta=16, nzeta=4))
+    f, status = alfvex.geometry_frequencies(geo, d, 4)
+    assert np.isfinite(f).all() and np.isinf(status.gap)
+    np.testing.assert_allclose(f[:3], alfvex.geometry_frequencies(geo, d, 3)[0], rtol=1e-12)
+    for bad in (0, 5):
+        with pytest.raises(ValueError, match="mode_count"):
+            alfvex.geometry_frequencies(geo, d, bad)
+
+
 def test_selected_frequencies_carry_status_and_unconverged_solves_are_rejected():
     geo = konies()
     f, status = alfvex.geometry_frequencies(geo, design(), 3)
