@@ -492,12 +492,12 @@ def frequency_hz(
     """
     solver, grid = split_solver(options)
     parity = grid.pop("parity", None)
-    count = solver.get("count", 8)
-    check(0 <= start < stop and (target_hz is None or stop <= count), f"need 0 <= start < stop <= count, got {start}, {stop}, {count}")
     blocks = spectral_blocks(geo, harmonics, parity)
+    size = len(geo.s) * sum(len(b.harmonics) for b in blocks)  # eigenvalues of the dense solve
+    size, what = (size, "unknowns") if target_hz is None else (min(size, solver.get("count", 8)), "selected modes (count)")
+    check(0 <= start < stop <= size, f"need 0 <= start < stop <= {size}, the number of {what}; got start={start}, stop={stop}")
     if len(blocks) == 1:  # one pencil: the cluster mean keeps exact first derivatives through crossings inside it
         F, G = global_matrices(geo, blocks[0].harmonics, density, parity=blocks[0].parity, **grid)
-        check(stop <= F.diag.shape[0] * F.diag.shape[1], f"stop={stop} exceeds the {F.diag.shape[0] * F.diag.shape[1]} unknowns")
         if target_hz is None:
             mean = eigenvalue_mean(dense(F), dense(G), start, stop)
         else:
@@ -505,6 +505,5 @@ def frequency_hz(
     else:
         target = None if target_hz is None else (2 * jnp.pi * target_hz) ** 2
         lam, _, status = solve(geo, harmonics, density, target, **solver, parity=parity, vectors=False, **grid)
-        check(stop <= lam.shape[0], f"stop={stop} exceeds the {lam.shape[0]} unknowns")
         mean = jnp.mean(lam[start:stop]) + (0.0 if target is None else jnp.where(status.converged, 0.0, jnp.nan))
     return _growth(mean) if growth else _hz(mean)
