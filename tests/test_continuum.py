@@ -149,6 +149,15 @@ def test_read_boozmn_orientation_follows_named_dimensions(tmp_path, shape):
     np.testing.assert_array_equal(geo.bmnc, bmnc)
 
 
+def test_circular_torus_jacobian_includes_the_toroidal_current():
+    """With ``current=True`` the Boozer Jacobian ``(G + iota I) / B^2`` was built from ``G`` alone."""
+    s = (jnp.arange(24) + 0.5) / 24
+    for kw in (dict(current=True), dict(pressure=[2e4, -2e4])):
+        geo = alfvex.circular_torus(s=s, major_radius=10.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1, **kw)
+        assert float(jnp.max(geo.I)) > 0
+        np.testing.assert_allclose(geo.gmnc[:, 0], (geo.G + geo.iota * geo.I) / 9.0, rtol=1e-14)
+
+
 def test_circular_torus_is_traceable_and_frequency_scales_with_B0():
     sum_f = lambda b: alfvex.continuum(alfvex.circular_torus(B0=b), [[1.0, 1.0]], 3.4e-8).sum()  # noqa: E731
     assert jax.grad(sum_f)(3.0) == pytest.approx(sum_f(3.0) / 3.0, rel=1e-10)  # f ~ G/R = B0
