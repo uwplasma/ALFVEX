@@ -20,7 +20,7 @@ need `jax.grad(..., allow_int=True)`.
 | `circular_torus` | `s`, radii, `B0`, `iota`, `epsilon_B`, `pressure` | jit, grad, jvp | host `ValueError` for invalid concrete values; traced values are not checked |
 | `read_boozmn`, `from_wout`, `from_vmec_input` | none (host I/O) | none | `ValueError` on malformed files; `from_vmec_input` needs the `vmex` extra |
 | `surface_grid`, `jacobian_check` | every `Geometry` float leaf | jit, grad | diagnostics only; no status |
-| `continuum`, `continuum_matrices` | `Geometry` leaves, `density` | jit, grad, jvp, vjp, vmap | host `ValueError` for `rho <= 0`, `G + iota I = 0`, or an angle grid that aliases the harmonics (`ntheta > 2 max|dm|`) |
+| `continuum`, `continuum_matrices` | `Geometry` leaves, `density` | jit, grad, jvp, vjp, vmap | host `ValueError` for `rho <= 0`, `G + iota I = 0`, or an angle grid that aliases the harmonics (`ntheta > 2 max|dm|`). A branch with `omega2 <= 0` (the `(0, 0)` harmonic of an `n = 0` family) is 0 with a zero derivative |
 | `mass_density`, `mode_family` | `n_ion` (`mass_density`; the mass is in atomic mass units) | jit, grad | `mode_family` is host-side: it builds the static `(m, n)` list |
 | `summary`, `mode_families`, `alfven_harmonics` | `geometry`, `mass_density`, `pressure` | host only, not differentiable | gaps are local (an avoided crossing and the radial range where it is open), found per coupled family; `mode` is `None`, with `mode_reason`, unless a mode lies in a gap, spans three surfaces, crosses no shear-Alfven branch and is not pinned to the axis or the boundary |
 | `gaps`, `gap_location` | `frequencies_hz` (`gaps`) | jit, grad | the widest gap switches branch where two gaps tie: a kink (use `gap_closure`) |

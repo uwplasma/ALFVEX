@@ -332,7 +332,11 @@ def continuum(
     cache: dict = {}
     assemble = lambda h, p: continuum_matrices(geo, h, density, ntheta, nzeta, pressure, gamma, p)  # noqa: E731
     w2 = [generalized_eigh(*block_matrices(assemble, geo, b, cache))[0] for b in spectral_blocks(geo, harmonics, parity)]
-    return jnp.sqrt(jnp.maximum(jnp.sort(jnp.concatenate(w2, -1), -1), 0.0)) / (2.0 * jnp.pi)
+    w2 = jnp.sort(jnp.concatenate(w2, -1), -1)
+    # double where: a branch with omega^2 <= 0 (the k_par = 0 harmonic (0, 0)) has frequency 0 and a zero derivative;
+    # sqrt(max(w2, 0)) would give 0 * inf = NaN there, and eigh's reverse pass spreads it to every branch. NaN propagates.
+    zero = w2 <= 0
+    return jnp.where(zero, 0.0, jnp.sqrt(jnp.where(zero, 1.0, w2))) / (2.0 * jnp.pi)
 
 
 def gaps(frequencies_hz: Any) -> tuple[jax.Array, jax.Array]:
