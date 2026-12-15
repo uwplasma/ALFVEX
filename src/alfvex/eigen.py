@@ -488,11 +488,14 @@ def frequency_hz(
     The stable frequency is 0 if the mean ``omega^2 <= 0``; ``growth=True`` returns ``sqrt(-mean omega^2)`` (1/s)
     instead. Both have finite gradients. With a target the result is NaN unless the solve converged to ``tol``.
     ``options`` are ``count``, ``iters`` and ``tol`` for the targeted solve, ``parity`` (as in :func:`eigenmodes`) and the
-    grid sizes.
+    grid sizes. ``0 <= start < stop`` and, with a target, ``stop <= count``, else ``ValueError``.
     """
     solver, grid = split_solver(options)
     parity = grid.pop("parity", None)
     blocks = spectral_blocks(geo, harmonics, parity)
+    size = len(geo.s) * sum(len(b.harmonics) for b in blocks)  # eigenvalues of the dense solve
+    size, what = (size, "unknowns") if target_hz is None else (min(size, solver.get("count", 8)), "selected modes (count)")
+    check(0 <= start < stop <= size, f"need 0 <= start < stop <= {size}, the number of {what}; got start={start}, stop={stop}")
     if len(blocks) == 1:  # one pencil: the cluster mean keeps exact first derivatives through crossings inside it
         F, G = global_matrices(geo, blocks[0].harmonics, density, parity=blocks[0].parity, **grid)
         if target_hz is None:
