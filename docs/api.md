@@ -38,6 +38,7 @@ need `jax.grad(..., allow_int=True)`.
 | `geometry_growth_rates` | `Geometry` leaves, `ions.density` | jit, grad, jvp | NaN unless the underlying solve converged without a tie |
 | `classify_modes` | none | none (host, not traceable) | reports `ModeClass`; it decides which modes an objective may act on and is never differentiated |
 | `load`, `run`, `main` | none | none | `ValueError` for unknown TOML tables or keys; the command line runs only the `continuum` and `eigenmodes` tasks |
+| `mode_record` | none | none (host) | the record for orbit codes: `convention`, `s`, `m`, `n`, `x` (max \|x\| = 1 V), `omega` (rad/s), `kind` (`travelling`; sector modes are refused for now), `energy` (J at 1 V), `converged`. For a code with phase `m theta - n zeta + omega t`, use `(-m, -n)` with `conj(x)` |
 
 `Status.gap` is the distance of the nearest excluded eigenvalue to the target minus that of the farthest selected one; `gap <= 0`
 means the selection splits a tied set and has no derivative. The transforms and failure behaviour above are pinned by `test_documented_transforms_and_failure_behaviour`; vmap of the vmex design path is not tested.
