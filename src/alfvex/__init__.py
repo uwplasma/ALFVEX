@@ -8,7 +8,7 @@ from .continuum import continuum, continuum_matrices, gap_location, gaps, mass_d
 from .drive import FastIons, growth_rate, ion_landau_damping
 from .eigen import eigenmodes, eigenvalue_mean, frequency_hz, global_matrices
 from .geometry import Geometry, circular_torus, from_vmec_input, from_wout, read_boozmn, surface_grid
-from .io import enable_cache, load, run
+from .io import enable_cache, load, mode_record, run
 from .objectives import (
     ModeClass,
     ModeMatch,
@@ -72,6 +72,7 @@ __all__ = [
     "mass_density",
     "match_modes",
     "mode_family",
+    "mode_record",
     "plot_summary",
     "prepare_design",
     "read_boozmn",

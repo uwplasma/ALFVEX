@@ -166,7 +166,7 @@ def test_stellarator_drive_gradient_and_sidebands():
         density=3.4e-8,
         parameters=("rc01",),
         nodes=16,
-        ntheta=16,
+        ntheta=22,
         nzeta=16,
         target_hz=104e3,
         count=4,
@@ -182,7 +182,7 @@ def test_stellarator_drive_gradient_and_sidebands():
     t = 1e-6
     np.testing.assert_allclose(ad, (-3 * value + 4 * line(t) - line(2 * t)) / (2 * t), rtol=2e-5)  # vmex 0.18: 5e-7
     geo = g0.interpolate(jnp.arange(1, 17) / 17)
-    ev = alfvex.eigenmodes(geo, design.harmonics, 3.4e-8, target_hz=104e3, count=4, ntheta=16, nzeta=16)
+    ev = alfvex.eigenmodes(geo, design.harmonics, 3.4e-8, target_hz=104e3, count=4, ntheta=22, nzeta=16)
     pairs, gam = alfvex.growth_rate(
         jnp.sqrt(ev.omega2[-1]), ev.structures[-1], geo, design.harmonics, ions, 3.4e-8, ntheta=32, nzeta=32, resolved=True
     )
@@ -201,13 +201,13 @@ def test_near_degenerate_sector_pair_is_driven_as_its_travelling_waves():
     the splitting adds."""
     h = alfvex.mode_family((1, -1, 3), 5)
     design = alfvex.prepare_design(
-        INPUT, harmonics=h, density=3.4e-8, parameters=("rc01",), nodes=16, ntheta=16, nzeta=16, target_hz=104e3, count=4
+        INPUT, harmonics=h, density=3.4e-8, parameters=("rc01",), nodes=16, ntheta=22, nzeta=16, target_hz=104e3, count=4
     )
     ions = alfvex.FastIons(density=1e15 * (1 - jnp.arange(1, 17) / 17) ** 2, temperature_ev=150e3)
     g0 = alfvex.design_geometry(jnp.zeros(1), design)
     geo = g0.interpolate(jnp.arange(1, 17) / 17)
     both = np.unique(np.concatenate([h, -h]), axis=0)
-    ev = alfvex.eigenmodes(geo, both, 3.4e-8, target_hz=104e3, count=4, ntheta=16, nzeta=16, parity="single")
+    ev = alfvex.eigenmodes(geo, both, 3.4e-8, target_hz=104e3, count=4, ntheta=22, nzeta=16, parity="single")
     w = np.sqrt(np.asarray(ev.omega2))
     a = int(np.argmin(np.diff(w)))  # the closest pair
     assert np.diff(w)[a] < 2e3
@@ -255,7 +255,7 @@ def test_asymmetric_equilibrium_wout_path_and_design_tables_agree(tmp_path):
 
 def _gap_design(**options):
     """LP-QA, the n = 1 family: its two gap modes (102.07 and 102.34 kHz, in the 96-142 kHz gap) are the 2 nearest 103 kHz."""
-    settings = dict(harmonics=alfvex.mode_family((1, -1, 3), 5), density=3.4e-8, nodes=24, ntheta=16, nzeta=16, target_hz=103e3, count=2)
+    settings = dict(harmonics=alfvex.mode_family((1, -1, 3), 5), density=3.4e-8, nodes=24, ntheta=22, nzeta=16, target_hz=103e3, count=2)
     return alfvex.prepare_design(INPUT, **{**settings, **options})
 
 
@@ -335,11 +335,11 @@ def test_m1_gauge_floor_and_stellarator_asymmetric_direction(tmp_path):
         assert np.all(err < high) and (err[1] < 1e-6 or (np.all(low < err) and err[0] == pytest.approx(err[1], rel=0.1)))
 
 
-SWEEPS = {  # one resolution at a time, from the base (nodes 24, ns 16, mboz = nboz 6, 16 x 16 angles, m <= 5); the last two are compared
+SWEEPS = {  # one resolution at a time, from the base (nodes 24, ns 16, mboz = nboz 6, 22 x 16 angles, m <= 5); the last two are compared
     "FE nodes": [dict(nodes=n) for n in (24, 48, 96)],
     "VMEC ns": [dict(ns=n) for n in (16, 24, 32)],
     "Boozer mboz = nboz": [dict(mboz=n, nboz=n) for n in (4, 6, 8)],
-    "angle grid": [dict(ntheta=n, nzeta=n) for n in (16, 24, 32)],
+    "angle grid": [dict(ntheta=n, nzeta=n) for n in (22, 24, 32)],
     "harmonics m <= M": [dict(harmonics=alfvex.mode_family((1, -1, 3), m), ntheta=24, nzeta=24) for m in (5, 7, 9)],
 }
 

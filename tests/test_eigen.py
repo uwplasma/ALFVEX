@@ -733,6 +733,19 @@ def test_cluster_mean_first_derivative_at_degeneracy():
     assert jax.grad(jax.grad(mean))(0.0) == pytest.approx(fd, rel=1e-4)
 
 
+def test_frequency_slice_must_lie_inside_the_solved_modes():
+    """An empty slice gave NaN and a slice past ``count`` the mean of fewer modes, both silently; checked before any solve, for
+    one pencil (n = 6) and for two (the cosine and sine sectors of n = 0)."""
+    rho = alfvex.mass_density(2e19, 1.00727647)
+    for h, size in ((alfvex.mode_family(6, 13, 9), 120), (alfvex.mode_family(0, 3, 1), 144)):
+        f = lambda *ab, h=h, **kw: alfvex.frequency_hz(konies(24), h, rho, *ab, ntheta=16, nzeta=4, **kw)  # noqa: E731
+        bad = (((2, 2), {}, size), ((0, 4), dict(target_hz=6.46e4, count=3), 3), ((-1, 1), {}, size), ((0, size + 1), {}, size))
+        for ab, kw, bound in bad:
+            with pytest.raises(ValueError, match=f"stop <= {bound}, the number of"):
+                f(*ab, **kw)
+        assert np.isfinite(f(0, 3, target_hz=6.46e4, count=3)) and np.isfinite(f(size - 1, size))
+
+
 def test_split_solver_and_selection():
     solver, grid = alfvex.eigen.split_solver({"count": 4, "tol": 1e-8, "ntheta": 16, "finite_beta": True})
     assert solver == {"count": 4, "tol": 1e-8} and grid == {"ntheta": 16, "finite_beta": True}

@@ -272,7 +272,10 @@ Measured on an Apple M3 Max laptop (14 cores), CPU only, float64, one BLAS threa
 was shared (one-minute load 6.6 to 13.7 during the runs), so under that load differences below about 40% are not significant.
 The first call, compilation included, takes 1.2 to 4.5 s. Every method reaches a relative residual of 1e-10 or less, and the
 targeted eigenvalues agree with `scipy.linalg.eigh` to 1e-14. The dense cost grows as (NH)³; the
-[validation page](https://alfvex.readthedocs.io/en/latest/validation.html#performance) has the scaling sweeps.
+[validation page](https://alfvex.readthedocs.io/en/latest/validation.html#performance) has the scaling sweeps. Compilation
+dominates a single call: each new number of radial nodes or harmonics compiles again (3 to 9 s on a loaded 4-CPU Linux machine,
+against 0.02 to 2 s warm for 100 to 800 nodes). `alfvex.enable_cache()` keeps the compiled programs on disk for later
+processes (`alfvex run` turns it on). A solve runs on one device; scans over equilibria run as separate processes.
 
 ## GPU
 
