@@ -492,6 +492,7 @@ def frequency_hz(
     ``options`` are ``count``, ``iters`` and ``tol`` for the targeted solve, ``parity`` (as in :func:`eigenmodes`) and the
     grid sizes. ``0 <= start < stop`` and, with a target, ``stop <= count``, else ``ValueError``.
     """
+    check(target_hz is None or (jnp.isfinite(target_hz) & (target_hz > 0)), "target_hz must be finite and positive")
     solver, grid = split_solver(options)
     parity = grid.pop("parity", None)
     blocks = spectral_blocks(geo, harmonics, parity)
