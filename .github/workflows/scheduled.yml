@@ -45,10 +45,10 @@ jobs:
             python: "3.10"
             extra: test
             pins: "jax==0.4.38 jaxlib==0.4.38 solvax==0.36.0 'numpy<2'"
-          - name: Minimum vmex, Python 3.11, vmex 0.13.0, JAX 0.9.2
+          - name: Minimum vmex, Python 3.11, vmex 0.16.0, JAX 0.9.2
             python: "3.11"
             extra: test,vmex
-            pins: "vmex==0.13.0 jax==0.9.2 jaxlib==0.9.2 solvax==0.36.0"
+            pins: "vmex==0.16.0 jax==0.9.2 jaxlib==0.9.2 solvax==0.36.0"
             # The slow suite exceeds the 2 h limit on this stack: fast suite plus one end-to-end vmex solve.
             run: python -m pytest -q -m 'not scheduled and not slow' && python -m pytest -q -m slow tests/test_vmex.py::test_vmec_input_to_continuum
           - name: Latest, Python 3.14
