@@ -259,6 +259,27 @@ def _gap_design(**options):
     return alfvex.prepare_design(INPUT, **{**settings, **options})
 
 
+def _tracked(d, count=8):
+    """Frequency of the design's mode ``[0]`` at zero offset, found at other offsets by nodal overlap among the ``count`` modes
+    nearest the target (every mode without one). The design itself keeps its ``count`` modes nearest the target, so a step can
+    swap the mode it reports: along ``zs11`` past 8.8e-5 its ``[0]`` turns from the 102.07 kHz mode to the 102.34 kHz one."""
+
+    def modes(p, **extra):
+        geo = alfvex.design_geometry(p, d).interpolate(jnp.arange(1, d.nodes + 1) / (d.nodes + 1))
+        ev = alfvex.eigenmodes(geo, d.harmonics, d.density, **{**d.options, **extra})
+        return ev.frequencies_hz, ev.structures.reshape(len(ev.omega2), -1)
+
+    ref = modes(jnp.zeros(len(d.names)))[1][0]
+
+    def f(p):
+        hz, y = modes(p, count=count)
+        overlap = np.abs(np.asarray(y.conj() @ ref)) / np.linalg.norm(y, axis=1) / np.linalg.norm(ref)
+        assert overlap.max() > 0.99, overlap  # found; the other modes overlap at most 0.77 along zs11
+        return hz[overlap.argmax()]
+
+    return f
+
+
 def _resolve_fd(f, p0, i, steps):
     """Central re-solve finite differences of ``f`` along unit direction ``i`` for every step."""
     e = jnp.zeros_like(p0).at[i].set(1.0)
@@ -286,6 +307,7 @@ def test_m1_gauge_floor_and_stellarator_asymmetric_direction(tmp_path):
     not truncation or noise. ``zs11`` of LP-QA (the m = 1 direction) stays at the 1e-2 level (1.1e-2); ``zc20`` of the tilted
     tokamak (``lasym``, m = 2, stellarator-asymmetric) is below 5e-2.
     vmex 0.14 holds the m = 1 family, so ``zs11`` closes to 1e-6 there; ``zc20`` (m = 2) keeps its 1e-4 remainder.
+    The re-solves follow the mode by overlap (:func:`_tracked`): at ``zs11 = +1e-4`` the design's own ``[0]`` is another mode.
 
     vmex's ``frozen_path_directional_fd``, the gauge-free reference, did not work on these decks: its Newton iteration diverges
     along ``zs11`` and gives a non-finite state along ``zs01`` after 10 steps (``plan.md`` section E): the floors are reported.
@@ -295,9 +317,8 @@ def test_m1_gauge_floor_and_stellarator_asymmetric_direction(tmp_path):
     kw = dict(harmonics=[[1.0, 0.0], [2.0, 0.0], [3.0, 0.0]], density=1e-7, nodes=12, ns=17, ftol=1e-10, mboz=4, nboz=0)
     cases = ((_gap_design(parameters=("zs11",)), 2, 1e-3, 5e-2), (alfvex.prepare_design(path, parameters=("zc20",), **kw), 1, 0.0, 5e-2))
     for d, modes, low, high in cases:
-        f = lambda p, d=d, modes=modes: alfvex.design_frequencies(p, d, modes)[0][0]  # noqa: E731
-        ad = jax.grad(f)(jnp.zeros(1))[0]
-        err = np.abs(_resolve_fd(f, jnp.zeros(1), 0, (1e-4, 1e-5)) / ad - 1)
+        ad = jax.grad(lambda p, d=d, modes=modes: alfvex.design_frequencies(p, d, modes)[0][0])(jnp.zeros(1))[0]
+        err = np.abs(_resolve_fd(_tracked(d), jnp.zeros(1), 0, (1e-4, 1e-5)) / ad - 1)
         print(d.names, "re-solve remainder", err)
         assert np.all(err < high) and (err[1] < 1e-6 or (np.all(low < err) and err[0] == pytest.approx(err[1], rel=0.1)))
 
