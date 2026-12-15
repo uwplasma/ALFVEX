@@ -344,6 +344,9 @@ def _overlaps(geo: Geometry, design: Design, x: jax.Array, y: jax.Array) -> tupl
     real = [b.parity in (1, -1) or np.intersect1d(b.rows[b.sign > 0], b.rows[b.sign < 0]).size > 0 for b in blocks]
     check(all(real) or not any(real), "mode tracking needs standing modes or travelling modes alone: give one family or a parity")
     both = np.unique(np.concatenate([h, -h]), axis=0)
+    for k, d in zip(("ntheta", "nzeta"), np.ptp(both, 0), strict=True):  # the solve alone may accept a coarser grid
+        why = f"mode tracking needs a grid that resolves the harmonics on both signs (m, n), (-m, -n): {k}={grid.get(k)} aliases"
+        check(grid.get(k) is None or 2 * d < grid[k], f"{why} them; give {k} >= {int(2 * d) + 1} in the design options, or leave it unset")
     plus, minus = (np.flatnonzero((both[None] == s * h[:, None]).all(-1)) % len(both) for s in (1, -1))
     folded = np.zeros(len(h), bool)
     for b in blocks:
@@ -371,7 +374,10 @@ def match_modes(geo: Geometry, design: Design, reference: ModeReference) -> Mode
     is rejected, as a tie is (:func:`geometry_frequencies`), with NaN values and derivatives, unless the solve converged
     without a tie, every match has an overlap of at least ``min_overlap`` and a lead of at least ``guard`` over the next
     candidate, and no candidate is matched twice: a mode that left the candidate set or crossed another one is never
-    replaced silently by its neighbour."""
+    replaced silently by its neighbour. The overlaps assemble ``G`` on the harmonics and their negatives, so an ``ntheta``
+    or ``nzeta`` set in ``design.options`` must resolve that family, ``ntheta > 2 max|dm|`` and ``nzeta > 2 max|dn|`` over
+    both signs (the default grid does); a coarser one raises ``ValueError`` with the minimum, also where the solve alone
+    would accept it (a family that is not self-conjugate)."""
     lam, x, status = _design_solve(geo, design, True, reference.candidates)
     if design.options.get("target_hz") is None:  # the lowest candidates of the dense solve; gap as in geometry_frequencies
         if len(lam) > reference.candidates:

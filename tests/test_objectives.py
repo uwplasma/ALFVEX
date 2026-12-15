@@ -355,6 +355,17 @@ def test_tracked_frequencies_carry_the_derivative_of_the_matched_mode():
     np.testing.assert_allclose(fd, ad, rtol=1e-6)
 
 
+def test_tracking_asks_for_a_grid_that_resolves_both_signs():
+    """The Konies n = 6 family (m = 9..13) solves on 16 x 4, but the overlaps hold it on both signs (|dm| <= 26, |dn| <= 12):
+    the refusal names that family and the smallest grid."""
+    d = design()
+    ref = alfvex.mode_reference(konies(), d, 2)
+    with pytest.raises(ValueError, match=r"both signs .*ntheta=16 aliases them; give ntheta >= 53"):
+        alfvex.match_modes(konies(), d, ref)
+    with pytest.raises(ValueError, match=r"nzeta=4 aliases them; give nzeta >= 25"):
+        alfvex.match_modes(konies(), design(ntheta=54), ref)
+
+
 @pytest.mark.parametrize("case", ["helical", "tokamak"])
 def test_mode_overlaps_of_self_conjugate_complex_pencils(case):
     """An asymmetric geometry solves a self-conjugate family (n = 1 at nfp = 2 with a (1, 2) field; n = 0 in a tokamak) as one
