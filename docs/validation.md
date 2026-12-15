@@ -25,7 +25,7 @@ gate is not met or not yet run. The numbers behind each row are in the detailed 
 | Fu-Van Dam scaling and ZOW coefficient | pass | 1e-3 |
 | Finite-$\beta$ terms | pass, restricted | real-space quadrature 0.2-0.3%; experimental |
 | Eigenvalue and drive gradients | pass | 1e-5 against finite differences; first order only |
-| Boundary gradient through vmex | pass | AD against FD 1e-4; with vmex 0.14 the re-solve remainder for `zs01` and `zs11` closes to 3e-7 and 1.2e-6 (see Gradients) |
+| Boundary gradient through vmex | pass | AD against FD 1e-4; the re-solve remainder for `zs01` and `zs11` closed to 3e-7 and 1.2e-6 with vmex 0.14, and is 8.9e-10 and 3.4e-7 at $h = 10^{-5}$ with vmex 0.18.1 (see Gradients) |
 | Optimization of drive and gaps | exploratory | the LP-QA drive run lowers $\gamma_\mathrm{max}$ by 4.4% |
 | Continuum damping | open | prototype only, see Not done |
 
@@ -481,6 +481,9 @@ solve converged and the selection does not split a tied set. Each route is teste
   | `rs20` (same, asymmetric) | 2.8e-4 | flat |
 
   With vmex 0.14, which holds the $m = 1$ family in the implicit solve and its derivative, `zs01` and `zs11` close to 3e-7 and 1.2e-6 (falling with the step); `zc20` keeps its 1.2e-4.
+  Rechecked with vmex 0.18.1 (the LP-QA gap design of `test_resolved_equilibrium_derivative_has_a_gauge_floor`, steps $10^{-4}$ and $10^{-5}$):
+  `zs01` gives 4.6e-9 and 8.9e-10; `zs11` gives 3.4e-7 at $10^{-5}$ but 0.51 at $10^{-4}$, a step this check does not explain.
+  `zc20` was not rechecked.
 
   The remainder does not move with the step, so it is a systematic difference between the re-solve and the adjoint,
   which the plan attributes to the released $m = 1$ gauge (the adjoint holds it fixed, each re-solve lets it

@@ -225,7 +225,7 @@ design = alfvex.prepare_design(
     nzeta=24,
 )
 lowest = lambda p: alfvex.design_frequencies(p, design, 2)[0][0]  # lower of the two modes, Hz
-print(lowest(jnp.zeros(2)), jax.grad(lowest)(jnp.zeros(2)))  # 1.0313e5 Hz, [3.12e6 -2.93e6] Hz/m
+print(lowest(jnp.zeros(2)), jax.grad(lowest)(jnp.zeros(2)))  # 1.0276e5 Hz, [3.16e6 -2.99e6] Hz/m with vmex 0.18.1
 ```
 
 The objectives `window_risk` (modes out of a frequency window), `continuum_cost` (the gap-width cost of

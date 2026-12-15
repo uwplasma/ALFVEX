@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+Merged on main since 2.0.0; no version number yet.
+
+- The `vmex` extra requires vmex 0.16 or newer (#106). vmex 0.16 corrected the $m = 1$ $R$ and $Z$ amplitudes of the first
+  half surface, which were half their $\sqrt{s}$ value. The LP-QA gap modes pinned in `tests/test_vmex.py` moved by up to
+  0.7%; $\iota$, $G$, $I$, $|B|$ and the Jacobian did not change. The LP-QA drive test compares its jvp with a forward
+  difference on its own side of a switch of the $|B|$ maximum, which lies 4e-7 behind the base geometry under vmex 0.16.
+- The README is organised by what ALFVEX computes (continuum, global eigenmodes, equilibria, plots, energetic-ion drive,
+  derivatives, GPU, benchmarks and performance), each section with a runnable example and four compressed figures made by
+  `docs/make_figures.py`, and a cleaner `plot_summary` (#97).
+- The test suite clears JAX's compilation caches after each test module, which lowers peak worker memory from 8.4-10.6 GiB
+  to 5.7-6.0 GiB at `-n 3`; CI installs use a per-runner uv cache (#98).
+- Project URLs, the citation file, the badge and documentation links use the repository names uwplasma/ALFVEX and
+  uwplasma/VMEX; package, import, command and Read the Docs names stay `alfvex` (#96).
+- CI: `astral-sh/setup-uv` 10.3.3 to 10.4.0 (#94).
+
 ## 2.0.0 (2026-12-01)
 
 The package is renamed ALFVEX. It is imported as `alfvex` (was `fax`) and the command is `alfvex` (was `fax`):
