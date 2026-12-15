@@ -338,7 +338,8 @@ def test_tracked_frequencies_carry_the_derivative_of_the_matched_mode():
     axisymmetric, the sectors become travelling waves, both references take one candidate and the step is rejected (NaN)."""
     geo = konies()
     move = lambda e: replace(geo, iota=geo.iota * (1 + 0.01 * e))  # noqa: E731
-    for d in (design(), design(target_hz=None)):
+    grid = dict(ntheta=54, nzeta=26)  # the overlaps hold n = 6 on both signs: |dm| <= 26, |dn| <= 12 must not alias
+    for d in (design(**grid), design(target_hz=None, **grid)):
         ref = alfvex.mode_reference(geo, d, 2)
         m = alfvex.match_modes(geo, d, ref)
         assert m.matched and np.allclose(m.overlap, 1, atol=1e-12) and np.allclose(m.lead, 1, atol=1e-9)
