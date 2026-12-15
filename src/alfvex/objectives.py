@@ -318,23 +318,26 @@ def mode_reference(
 ) -> ModeReference:
     """The first ``mode_count`` modes of :func:`geometry_frequencies` at ``geo`` (the base design), held constant, to follow
     with ``reference=`` in :func:`geometry_frequencies`, :func:`design_frequencies` and :func:`match_modes`."""
-    check(mode_count <= candidates, "candidates must be at least mode_count")
-    lam, x, _ = _design_solve(geo, design, True)
+    check(1 <= mode_count <= candidates, "mode_count must be at least 1 and at most candidates")
+    lam, x, status = _design_solve(geo, design, True)
+    check(mode_count <= len(lam), f"mode_count={mode_count} exceeds the {len(lam)} modes of the design's solve (its count)")
+    check(selected(status.converged, status.gap, lam), "the base solve did not converge or its selection splits a tie")
     return ModeReference(*jax.lax.stop_gradient((x[:mode_count], _hz(lam[:mode_count]))), candidates, min_overlap, guard)
 
 
 def _overlaps(geo: Geometry, design: Design, x: jax.Array, y: jax.Array) -> tuple[jax.Array, jax.Array]:
     """Inertia-norm and nodal overlaps ``|<y_r, x_k>| / (|y_r| |x_k|)`` of the real potentials (reference ``y``, candidates ``x``).
 
-    Each structure is lifted onto both signs ``(m, n)``, ``(-m, -n)``: a standing (sector) mode as its real potential
-    ``(x / 2, conj(x) / 2)``, invariant to its sign, so cosine and sine partners are orthogonal; a travelling mode as its
-    complex field, invariant to its phase. The inertia form is ``G`` on both signs at ``geo``, the norm in which the solver
-    normalizes its modes, so the overlaps of one reference mode obey Bessel's inequality over the candidates."""
-    parity, grid = design.options.get("parity"), {k: v for k, v in design.options.items() if k in ("ntheta", "nzeta", "finite_beta")}
+    Each structure is lifted onto both signs ``(m, n)``, ``(-m, -n)``: a standing mode (a sector, or a self-conjugate complex
+    pencil of an asymmetric geometry, which holds a row on both signs) as its real potential ``(x / 2, conj(x) / 2)``,
+    invariant to its sign, so cosine-like and sine-like modes are orthogonal; a travelling mode as its complex field,
+    invariant to its phase. The inertia form is ``G`` on both signs at ``geo``, the norm in which the solver normalizes its
+    modes, so the overlaps of one reference mode obey Bessel's inequality over the candidates."""
+    parity, grid = design.options.get("parity"), {k: v for k, v in design.options.items() if k in ("ntheta", "nzeta")}  # G only
     geo, h = _nodes(geo, design.nodes), np.asarray(design.harmonics, dtype=float)
     blocks = spectral_blocks(geo, h, parity)
-    sector = [b.parity in (1, -1) for b in blocks]
-    check(all(sector) or not any(sector), "mode tracking needs sector modes or travelling modes alone: give one family or a parity")
+    real = [b.parity in (1, -1) or np.intersect1d(b.rows[b.sign > 0], b.rows[b.sign < 0]).size > 0 for b in blocks]
+    check(all(real) or not any(real), "mode tracking needs standing modes or travelling modes alone: give one family or a parity")
     both = np.unique(np.concatenate([h, -h]), axis=0)
     plus, minus = (np.flatnonzero((both[None] == s * h[:, None]).all(-1)) % len(both) for s in (1, -1))
     folded = np.zeros(len(h), bool)
@@ -342,7 +345,7 @@ def _overlaps(geo: Geometry, design: Design, x: jax.Array, y: jax.Array) -> tupl
         folded[b.rows[b.sign < 0]] = True
 
     def lift(v: jax.Array) -> jax.Array:
-        a, c = (0.5 * v, 0.5 * jnp.conj(v)) if all(sector) else (jnp.where(folded, 0, v), jnp.where(folded, jnp.conj(v), 0))
+        a, c = (0.5 * v, 0.5 * jnp.conj(v)) if all(real) else (jnp.where(folded, 0, v), jnp.where(folded, jnp.conj(v), 0))
         return jnp.zeros((*v.shape[:-1], len(both)), complex).at[..., plus].add(a).at[..., minus].add(c)
 
     G = global_matrices(geo, both, design.density, parity="single", **grid)[1]

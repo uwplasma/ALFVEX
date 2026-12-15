@@ -986,9 +986,10 @@ with the gradient of another. {func}`alfvex.mode_reference` holds the structures
 constants; with `reference=`, {func}`alfvex.geometry_frequencies` and {func}`alfvex.design_frequencies` solve for
 `candidates` modes and give each reference mode the candidate of largest overlap in the inertia norm,
 $\lvert\langle y_r, x_k\rangle_G\rvert / (\lVert y_r\rVert_G \lVert x_k\rVert_G)$ with $G$ of the current design
-({func}`alfvex.match_modes`). The structures are compared as real potentials on both signs $(m, n)$, $(-m, -n)$, so the
-overlap does not depend on the sign of a standing mode or the phase of a travelling one, and a cosine mode is orthogonal to
-its sine partner. Since the candidates are $G$-orthonormal, the squared overlaps of one reference mode sum to at most one,
+({func}`alfvex.match_modes`). The structures are compared on both signs $(m, n)$, $(-m, -n)$: standing modes (a sector, or a self-conjugate
+family of an asymmetric geometry, solved as one complex pencil) as real potentials, travelling modes as complex fields, so the
+overlap does not depend on the sign of a standing mode or the phase of a travelling one, and a cosine-like mode is orthogonal to
+its sine-like partner. Since the candidates are $G$-orthonormal, the squared overlaps of one reference mode sum to at most one,
 and an overlap above $1/\sqrt2$ can belong to one candidate only. The index is piecewise constant, so the derivative is that of the matched mode.
 The step is rejected, NaN in value and derivative as at a tie, if a best overlap is below `min_overlap` (0.9), leads the
 next candidate by less than `guard` (0.2), or two reference modes take one candidate. On the scan above the followed mode

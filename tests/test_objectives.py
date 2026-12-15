@@ -277,3 +277,69 @@ def test_summary_rejections_and_sound(tmp_path, monkeypatch):
     assert out["sound"] and any(g["type"] == "BAE" for g in out["gaps"])
     assert out["mode"] is None or out["gaps"][out["mode"]["gap"]]["type"] != "BAE"
     assert alfvex.plot_summary(out, tmp_path / "sound.png").exists()
+
+
+def helical(c, asym=0.0, N=24):
+    """``nfp = 2`` circular torus with a ``(1, 2)`` field harmonic ``c`` (and ``asym`` in ``bmns``): it couples the ``n = 1`` family
+    to ``-1`` (cosine and sine sectors, or one complex pencil on both signs if asymmetric); ``c = 0`` is axisymmetric."""
+    g = alfvex.circular_torus(s=(jnp.arange(N) + 0.5) / N, iota=0.4, epsilon_B=0.1, major_radius=10.0, B0=3.0, nfp=2)
+    pad = lambda a, v=0.0: jnp.concatenate([a, jnp.zeros_like(a[:, :1]) + v], 1)  # noqa: E731
+    arrays = {k: pad(getattr(g, k)) for k in ("bmnc", "bmns", "rmnc", "rmns", "zmns", "zmnc", "pmns", "pmnc", "gmnc", "gmns")}
+    arrays["bmnc"], arrays["bmns"] = pad(g.bmnc[:, :3], c * g.bmnc[:, 1:2]), pad(g.bmns[:, :3], asym * g.bmnc[:, 1:2])
+    return alfvex.Geometry.from_arrays(2, s=g.s, iota=g.iota, G=g.G, I=g.I, xm=jnp.append(g.xm, 1.0), xn=jnp.append(g.xn, 2.0), **arrays)
+
+
+def _tracked_grad(move, d, ref):
+    """AD and central differences (steps 1e-4, 1e-5) of the first tracked frequency along ``move(e)``."""
+    f = lambda e: alfvex.geometry_frequencies(move(e), d, reference=ref)[0][0]  # noqa: E731
+    return float(jax.grad(f)(0.0)), [(float(f(h)) - float(f(-h))) / (2 * h) for h in (1e-4, 1e-5)]
+
+
+def test_tracked_frequencies_carry_the_derivative_of_the_matched_mode():
+    """``reference=`` on fixed geometries (targeted and dense, the Konies torus; the n = 1 sectors of a helical torus): the base
+    geometry matches itself, the derivative equals the untracked one and central differences. Through the sector crossing at
+    ``c = 0`` the two modes trade places in the sorted list and the match follows each; at ``c = 0`` itself the geometry is
+    axisymmetric, the sectors become travelling waves, both references take one candidate and the step is rejected (NaN)."""
+    geo = konies()
+    move = lambda e: replace(geo, iota=geo.iota * (1 + 0.01 * e))  # noqa: E731
+    for d in (design(), design(target_hz=None)):
+        ref = alfvex.mode_reference(geo, d, 2)
+        m = alfvex.match_modes(geo, d, ref)
+        assert m.matched and np.allclose(m.overlap, 1, atol=1e-12) and np.allclose(m.lead, 1, atol=1e-9)
+        ad, fd = _tracked_grad(move, d, ref)
+        plain = jax.grad(lambda e, d=d: alfvex.geometry_frequencies(move(e), d, 2)[0][0])(0.0)
+        np.testing.assert_allclose([ad, *fd], plain, rtol=1e-6)
+    d = Design("", (), (), alfvex.mode_family((1, -1), 3), 1e-7, 16, dict(ntheta=16, nzeta=16))
+    ref = alfvex.mode_reference(helical(-0.05), d, 2)
+    assert [list(alfvex.match_modes(helical(c), d, ref).index) for c in (-0.01, 0.01)] == [[0, 1], [1, 0]]
+    assert np.isnan(alfvex.geometry_frequencies(helical(0.0), d, reference=ref)[0]).all()
+    g = helical(0.05)
+    ad, fd = _tracked_grad(lambda e: replace(g, bmnc=g.bmnc.at[:, 3].add(e * g.bmnc[:, 1])), d, ref)
+    np.testing.assert_allclose(fd, ad, rtol=1e-6)
+
+
+@pytest.mark.parametrize("case", ["helical", "tokamak"])
+def test_mode_overlaps_of_self_conjugate_complex_pencils(case):
+    """An asymmetric geometry solves a self-conjugate family (n = 1 at nfp = 2 with a (1, 2) field; n = 0 in a tokamak) as one
+    complex pencil on both signs, whose modes are standing waves: lifted as real potentials their inertia-norm Gram matrix is
+    the identity and the base geometry matches itself (as complex fields, cosine-like and sine-like partners overlapped 1.0)."""
+    from alfvex.objectives import _design_solve, _overlaps
+
+    if case == "helical":
+        geo, h, grid = helical(0.3, 0.25), alfvex.mode_family((1, -1), 3), dict(ntheta=16, nzeta=16)
+    else:
+        geo, h, grid = asymmetric(24)[0], alfvex.mode_family(0, 3, 1), dict(ntheta=16, nzeta=4)
+    d = Design("", (), (), h, 1e-7, 16, grid)
+    x = _design_solve(geo, d, True)[1][:6]
+    np.testing.assert_allclose(_overlaps(geo, d, x, x)[0], np.eye(6), atol=1e-9)
+    m = alfvex.match_modes(geo, d, alfvex.mode_reference(geo, d, 2))
+    assert m.matched and np.all(m.lead > 1 - 1e-9)
+
+
+def test_mode_reference_refuses_missing_or_unconverged_modes():
+    geo, d = konies(), design(count=2)
+    for k in (0, 3):  # none, or more than the design's solve holds
+        with pytest.raises(ValueError, match="mode_count"):
+            alfvex.mode_reference(geo, d, k)
+    with pytest.raises(ValueError, match="did not converge"):
+        alfvex.mode_reference(geo, design(count=2, tol=1e-30), 1)
