@@ -254,7 +254,7 @@ def test_asymmetric_equilibrium_wout_path_and_design_tables_agree(tmp_path):
 
 
 def _gap_design(**options):
-    """LP-QA, the n = 1 family: its two gap modes (102.1 and 103.5 kHz, in the 96-142 kHz gap) are the 2 nearest 103 kHz."""
+    """LP-QA, the n = 1 family: its two gap modes (102.07 and 102.34 kHz, in the 96-142 kHz gap) are the 2 nearest 103 kHz."""
     settings = dict(harmonics=alfvex.mode_family((1, -1, 3), 5), density=3.4e-8, nodes=24, ntheta=16, nzeta=16, target_hz=103e3, count=2)
     return alfvex.prepare_design(INPUT, **{**settings, **options})
 
@@ -303,10 +303,10 @@ def test_resolved_equilibrium_derivative_has_a_gauge_floor():
 
 @pytest.mark.scheduled
 def test_m1_gauge_floor_and_stellarator_asymmetric_direction(tmp_path):
-    """Re-solved derivatives against the adjoint at two steps (1e-4, 1e-5): the remainder is flat, so it is a gauge floor and
-    not truncation or noise. ``zs11`` of LP-QA (the m = 1 direction) stays at the 1e-2 level (1.1e-2); ``zc20`` of the tilted
-    tokamak (``lasym``, m = 2, stellarator-asymmetric) is below 5e-2.
-    vmex 0.14 holds the m = 1 family, so ``zs11`` closes to 1e-6 there; ``zc20`` (m = 2) keeps its 1e-4 remainder.
+    """Re-solved derivatives against the adjoint at two steps (1e-4, 1e-5). With vmex <= 0.13 the remainder was flat in the step,
+    a gauge floor and not truncation or noise: 1.1e-2 for ``zs11`` of LP-QA (the m = 1 direction), below 5e-2 for ``zc20`` of
+    the tilted tokamak (``lasym``, m = 2, stellarator-asymmetric). vmex 0.14 holds the m = 1 family; with vmex 0.18.1 the
+    remainders are 3.4e-5 and 3.4e-7 for ``zs11`` (truncation, falling as h^2) and 3.8e-7 and 3.5e-7 for ``zc20``.
     The re-solves follow the mode by overlap (:func:`_tracked`): at ``zs11 = +1e-4`` the design's own ``[0]`` is another mode.
 
     vmex's ``frozen_path_directional_fd``, the gauge-free reference, did not work on these decks: its Newton iteration diverges
