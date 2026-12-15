@@ -287,22 +287,30 @@ def test_resolved_equilibrium_derivative_has_a_gauge_floor():
 
 @pytest.mark.slow
 def test_tracked_gap_mode_is_continuous_where_the_selection_switches():
-    """Along ``zs11`` of LP-QA the 102.07 kHz mode leaves the 2 modes nearest 103 kHz between 8.7626e-5 and 8.7627e-5: the
-    design's ``[0]`` jumps by 272.6 Hz to its neighbour with no warning (NaN only in a tie band near 8.76265e-5). Followed by
-    inertia-norm overlap (8 candidates, overlap 0.999994, lead 0.9993) it moves by -2.7 mHz, and its gradient between the two
-    points matches re-solved differences straddling the switch (3.2e-5 and 3.2e-7, the h^2 truncation of the gauge test).
-    A reference that mixes two modes equally (a constructed crossing: overlaps 0.707 and 0.707) and a mode lost from a
-    2-candidate set (overlap 2e-4) are rejected with NaN values and gradients."""
+    """Along ``zs11`` of LP-QA the 102.07 kHz mode leaves the 2 modes nearest 103 kHz near 8.7654e-5 (on the default grid): the
+    design's ``[0]`` jumps by 272.6 Hz to its neighbour with no warning (NaN only in a tie band about 1e-10 wide). The switch is
+    found by bisection of the untracked ``[0]`` between 8.5e-5 and 9e-5 to 5e-9, so the test follows it if the grid moves it.
+    Followed by inertia-norm overlap (8 candidates, overlap 0.999994, lead 0.9993) the mode moves across that bracket as its
+    derivative says, and its gradient at the switch matches re-solved differences straddling it (3e-5 and 3e-7, the h^2
+    truncation of the gauge test). A reference that mixes two modes equally (a constructed crossing: overlaps 0.707 and
+    0.707) and a mode lost from a 2-candidate set (overlap 2e-4) are rejected with NaN values and gradients."""
     d = _gap_design(parameters=("zs11",))
     g0 = alfvex.design_geometry(jnp.zeros(1), d)
     ref = alfvex.mode_reference(g0, d, 2)
     one = ref._replace(structures=ref.structures[:1], frequencies_hz=ref.frequencies_hz[:1])
     plain, tracked = (lambda p, r=r: alfvex.design_frequencies(p, d, 2, reference=r)[0][0] for r in (None, one))
-    a, b = jnp.array([8.7626e-5]), jnp.array([8.7627e-5])
+    a, b = 8.5e-5, 9e-5  # [0] is the followed mode at a and its upper neighbour at b
+    fa = float(plain(jnp.array([a])))
+    assert float(plain(jnp.array([b]))) - fa > 250
+    while b - a > 5e-9:
+        f = float(plain(jnp.array([(a + b) / 2])))
+        assert np.isfinite(f), "the bisection hit the tie band"
+        a, b = ((a + b) / 2, b) if abs(f - fa) < 100 else (a, (a + b) / 2)
+    a, b, p0 = jnp.array([a]), jnp.array([b]), jnp.array([(a + b) / 2])
     assert float(plain(b) - plain(a)) > 250
-    assert float(tracked(b) - tracked(a)) == pytest.approx(-2.71e-3, abs=1e-4)
-    p0 = jnp.array([8.76265e-5])
-    err = np.abs(_resolve_fd(tracked, p0, 0, (1e-4, 1e-5)) / jax.grad(tracked)(p0)[0] - 1)
+    slope = jax.grad(tracked)(p0)[0]
+    assert float(tracked(b) - tracked(a)) == pytest.approx(float(slope * (b - a)[0]), abs=1e-4)
+    err = np.abs(_resolve_fd(tracked, p0, 0, (1e-4, 1e-5)) / slope - 1)
     assert err[0] < 1e-4 and err[1] < 1e-6
     mixed = one._replace(structures=(ref.structures[:1] + ref.structures[1:]) / jnp.sqrt(2.0))
     m = alfvex.match_modes(g0, d, mixed)

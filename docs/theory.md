@@ -993,7 +993,7 @@ check that the selected modes are the ones the objective is meant to move.
 
 The selection keeps the `count` modes nearest `target_hz` in order, so a mode that drifts out of that window is replaced by
 its neighbour without warning: along `zs11` of LP-QA (the gap design of `tests/test_vmex.py`) the first of the two modes nearest 103 kHz
-jumps from 101833.6 to 102106.1 Hz between $8.7626\times10^{-5}$ and $8.7627\times10^{-5}$ m, NaN only in a tie band between.
+jumps from 101833.7 to 102106.2 Hz between $8.7652\times10^{-5}$ and $8.7656\times10^{-5}$ m, NaN only in a tie band between.
 At each point the derivative is right for the mode selected; across the switch an optimizer pairs the value of one mode
 with the gradient of another. {func}`alfvex.mode_reference` holds the structures of the selected modes at the base design as
 constants; with `reference=`, {func}`alfvex.geometry_frequencies` and {func}`alfvex.design_frequencies` solve for
