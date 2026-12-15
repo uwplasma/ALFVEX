@@ -59,6 +59,26 @@ def test_uniform_field_modes_are_all_continuum_like():
     assert r.shift.max() < 0.01 and r.overlap.min() > 0.95  # refinement alone does not tell them apart at this resolution
 
 
+def test_classification_takes_a_density_profile_and_the_parity_of_its_solve(monkeypatch):
+    """A density profile on geo.s raised (it was passed to the node grids unchanged), and the continuum check ignored ``parity``,
+    so a sector mode was measured against the branches of both sectors."""
+    geo = alfvex.circular_torus(s=(jnp.arange(40) + 0.5) / 40, iota=0.3 + 0.3 * (jnp.arange(40) + 0.5) / 40)
+    h, rho, opts = jnp.array([[1.0, 1.0]]), alfvex.mass_density(1e19, 2.0), dict(nodes=40, count=6, ntheta=8, nzeta=4)
+    flat = classify_modes(geo, h, rho * jnp.ones(40), **opts)
+    np.testing.assert_allclose(flat.frequency_hz, classify_modes(geo, h, rho, **opts).frequency_hz, rtol=1e-12)
+    # a varying profile reaches both node grids: f ~ rho^(-1/2), so the frequencies lie between those of its extremes
+    lo, hi = (classify_modes(geo, h, r, **opts).frequency_hz for r in (4 * rho, rho))
+    f = classify_modes(geo, h, rho * (1 + 3 * geo.s), **opts).frequency_hz
+    assert np.all((lo < f) & (f < hi))
+    with pytest.raises(ValueError, match="density"):
+        classify_modes(geo, h, rho * jnp.ones(39), **opts)
+    seen = []
+    real = alfvex.objectives.continuum
+    monkeypatch.setattr(alfvex.objectives, "continuum", lambda *a, **k: seen.append(k.get("parity")) or real(*a, **k))
+    classify_modes(geo, h, rho, parity="single", **opts)
+    assert seen == ["single"]
+
+
 def test_selected_frequencies_carry_status_and_unconverged_solves_are_rejected():
     geo = konies()
     f, status = alfvex.geometry_frequencies(geo, design(), 3)

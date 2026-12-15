@@ -123,7 +123,8 @@ def classify_modes(
 
     ``geo`` is interpolated onto ``nodes`` uniform FE nodes ``k / (nodes + 1)`` and onto the nested ``2 nodes + 1`` of the
     refined grid, and both are solved (``options`` go to :func:`alfvex.eigenmodes`: ``target_hz``, ``iters``, ``ntheta``,
-    ``nzeta``). A mode is **isolated** if and only if
+    ``nzeta``, ``parity``, which the continuum check uses too). A ``density`` profile on ``geo.s`` is interpolated onto the nodes.
+    A mode is **isolated** if and only if
 
     * both solves converged;
     * refinement: its frequency moves by less than ``shift_tol`` (relative) to its best match among the refined modes and
@@ -137,7 +138,10 @@ def classify_modes(
     A gap mode may carry a weak resonant tail (the CTOK TAE does), so ``localization`` is reported but not tested. The
     result serves selection and reporting and is not differentiable.
     """
-    solve = lambda n, k: eigenmodes(_nodes(geo, n), harmonics, density, count=k, **options)  # noqa: E731
+    rho = jnp.asarray(density, dtype=float)  # a profile on geo.s goes to the nodes, held constant beyond its ends
+    check(rho.ndim == 0 or rho.shape == geo.s.shape, "density must be a scalar or have one value per surface")
+    at = lambda g: rho if rho.ndim == 0 else jnp.interp(g.s, geo.s, rho)  # noqa: E731
+    solve = lambda n, k: eigenmodes((g := _nodes(geo, n)), harmonics, at(g), count=k, **options)  # noqa: E731
     coarse, fine = solve(nodes, count), solve(2 * nodes + 1, 2 * count + 4)  # twice the nodes: twice the continuum modes per window
     n = 2 * nodes + 1
     f_c, f_f = (np.asarray(m.frequencies_hz) for m in (coarse, fine))
@@ -152,7 +156,8 @@ def classify_modes(
     f_b, y_b = f_f[best], y_f[best]
     peak = np.argmax((np.abs(y_b) ** 2).sum(-1), axis=1)
     fine_geo = _nodes(geo, n)
-    branches = np.asarray(continuum(fine_geo, harmonics, density, options.get("ntheta"), options.get("nzeta")))[peak]
+    grid = (options.get("ntheta"), options.get("nzeta"))
+    branches = np.asarray(continuum(fine_geo, harmonics, at(fine_geo), *grid, parity=options.get("parity")))[peak]
     lower = np.where(branches <= f_b[:, None], branches, 0.0).max(1)
     upper = np.where(branches >= f_b[:, None], branches, np.inf).min(1)
     margin = np.minimum(f_b - lower, upper - f_b) / np.maximum(f_b, 1e-30)
