@@ -19,7 +19,7 @@ gate is not met or not yet run. The numbers behind each row are in the detailed 
 | Continuum: uniform field, quadrature, STELLGAP CTOK, gap formulas | pass | CTOK mean 4.2e-3, max 7.0e-3 |
 | Global operator: AE3D CTOK modes, real-space quadrature, manufactured solution, uniform-field continuum | pass | 6 modes within 0.19-1.35% in frequency, 2 of them in frequency only |
 | AE3D CTOK TAE (337.9 kHz) | open | not reproduced; three $\iota'$ terms of AE3D v31's bending blocks differ from the energy, so the cause is unresolved |
-| Precise QA of Knyazev et al. 2026 | pass in part | continuum 3.0e-3; the archived global mode is within 2% in energy at 24-64 harmonics, with no single-mode match (overlap 0.18) |
+| Precise QA of Knyazev et al. 2026 | pass in part | continuum 3.0e-3; the archived global mode is within 2% in energy at 24-64 harmonics, with no single-mode match (overlap 0.19) |
 | Könies 2018 ITPA TAE frequency and drive | pass | 4.0610e5 rad/s; growth rates pinned to 1e-3 |
 | ITPA passing-only drive against the CAS3D-K (ZOW) curve | open | ratio 0.585-0.605; the unmatched content is not a validation |
 | Fu-Van Dam scaling and ZOW coefficient | pass | 1e-3 |
@@ -38,7 +38,7 @@ gate is not met or not yet run. The numbers behind each row are in the detailed 
 | Uniform-field global spectrum is a continuum | `test_uniform_field_spectrum_is_a_continuum` | edges within $0.5/N$; mode width ∝ $1/N$ (N = 40, 160) |
 | AE3D CTOK global modes | `test_ae3d_ctok_parity`, `test_ae3d_ctok_archive_keeps_the_sign_and_symmetrizes_both_matrices` | per mode: frequency, nodal and inertia-norm cosines, Rayleigh quotient (table below); 6 modes within 0.19-1.35%, nodal cosine > 0.90, inertia-norm cosine 0.37 and 0.08 for 738.23 and 741.21 kHz |
 | AE3D CTOK TAE (337.9 kHz) | `test_ae3d_v31_blocks_and_energy_on_identical_inputs` | not reproduced: three $\iota'$ terms of AE3D v31's bending blocks differ from the energy; pinned block comparison below |
-| Independent 3-D spectrum, precise QA of Knyazev et al. 2026 (STELLGAP continuum, AE3D gap band) | `test_stellgap_continuum_parity`, `test_parity_sectors_split_the_two_sign_problem_and_cos_is_stellgaps_basis`, `test_ae3d_gap_band_in_the_sine_basis` | continuum 1.6e-3 mean in STELLGAP's cosine sector (gate 2e-3), 3.0e-3 in the single-sign basis; archived global mode within 2% in energy at 24-64 harmonics, 5.1% at AE3D's 162; no single-mode match (overlap 0.18) |
+| Independent 3-D spectrum, precise QA of Knyazev et al. 2026 (STELLGAP continuum, AE3D gap band) | `test_stellgap_continuum_parity`, `test_parity_sectors_split_the_two_sign_problem_and_cos_is_stellgaps_basis`, `test_ae3d_gap_band_in_the_sine_basis` | continuum 1.6e-3 mean in STELLGAP's cosine sector (gate 2e-3), 3.0e-3 in the single-sign basis; archived global mode within 2% in energy at 24-64 harmonics, 5.1% at AE3D's 162; no single-mode match (overlap 0.19) |
 | Exact sheared 3-D manufactured solution (benchmark of uwplasma/fax#9) | `test_manufactured_solution_and_regular_axis_interpolation` | nodal error 9e-3, 3.1e-3, 8.9e-4 at N = 16, 32, 64 (→ second order) |
 | Bending and inertia vs real-space quadrature | `test_ctok_bending_energy_matches_real_space_quadrature` | 0.3% (gate 0.5%) |
 | Conventions ({ref}`conventions`), embedding Jacobian vs the Boozer identity, force balance | `test_conventions_and_geometry_diagnostics_on_ctok`, `test_konies_itpa_finite_beta_tae` | CTOK $\psi'$ = 0.04509 to 0.4% and angular spread $\le$ 5e-5 for $s \ge 0.05$ (first surface 15% low); force-balance $B_s$ vs embedding $\le$ 1e-5 of $\lvert B\rvert$; ITPA ($\psi' = 3\pi/2\pi$): 0.3% for $s \ge 0.1$ (the first four surfaces up to 4.5% off), spread $\le$ 3e-4, force balance $\le$ 8e-5, $\mu_0p'$ vs the input's `AM` to 0.15% |
@@ -398,19 +398,21 @@ archived band mode inside ALFVEX's band subspace.
 
 | nodes | harmonics | grid | modes in gap (AE3D 82) | band modes (AE3D 20) | global $\hat f$ shift | best ALFVEX mode kHz (overlap) | band mean $\hat f$ shift | contained |
 |---|---|---|---|---|---|---|---|---|
-| 49 | 24 | 48 x 32 | 73 | 14 | +0.9% | 29.58 (0.14) | +8.6% | 0.22 |
-| 49 | 40 | 48 x 32 | 74 | 22 | -0.0% | 29.79 (0.19) | +3.5% | 0.49 |
-| 49 | 64 | 48 x 32, 64 x 48 | 91 | 21 | -1.1% | 28.58 (0.14) | +1.3% | 0.39 |
-| 49 | 96 | 48 x 32 | 73 | 20 | -4.2% | 27.77 (0.19) | -0.9% | 0.40 |
-| 49 | 162 (AE3D's) | 48 x 32 | 78 | 18 | -5.1% | 27.61 (0.18) | n/a | 0.17 (global mode) |
-| 24 | 40 | 48 x 32 | 39 | 18 | -0.2% | 30.11 (0.33) | +5.1% | 0.44 |
-| 99 | 40 | 48 x 32 | 139 | 29 | -0.5% | 30.35 (0.14) | +2.9% | 0.40 |
+| 49 | 24 | 106 x 50 | 73 | 14 | +0.9% | 29.58 (0.14) | +8.6% | 0.22 |
+| 49 | 40 | 106 x 50 | 74 | 22 | -0.0% | 29.79 (0.19) | +3.5% | 0.49 |
+| 49 | 64 | 106 x 50, 128 x 64 | 91 | 21 | -1.1% | 28.58 (0.14) | +1.3% | 0.39 |
+| 49 | 96 | 106 x 58 | 73 | 20 | -4.2% | 27.77 (0.19) | -0.9% | 0.40 |
+| 49 | 162 (AE3D's) | 106 x 66 | 78 | 18 | -5.1% | 27.62 (0.19) | n/a | 0.17 (global mode) |
+| 24 | 40 | 106 x 50 | 39 | 18 | -0.2% | 30.11 (0.33) | +5.1% | 0.44 |
+| 99 | 40 | 106 x 50 | 139 | 29 | -0.5% | 30.35 (0.14) | +2.9% | 0.40 |
 
 Harmonics are the largest by the energy of the archived band. The last 162-harmonic, 49-node row is AE3D's own setting;
 its global-mode quotient is 28.76 kHz against the archived 30.31. The localization of the best ALFVEX mode matches the archived
 one (IPR 32 against 35 nodes, centroid $s$ 0.41 against 0.49).
 
-**Convergence.** The angular grid is converged: 48 x 32 and 64 x 48 give identical numbers to the digits printed, and the band
+**Convergence.** The grids are the smallest that do not alias the sine sector's couplings (`m + m'` up to 52); the earlier
+48 x 32 aliased them and moved eigenfrequencies by up to 6e-5 at 24-64 harmonics (40 x 24: 2.8e-3), which changed only the 162-harmonic best mode
+(27.61 kHz, overlap 0.18). The angular grid is converged: 106 x 50 and 128 x 64 give identical numbers to the digits printed, and the band
 subspaces coincide (cosines 1.00). Harmonics and nodes are not: ALFVEX's own band subspace is 0.55 inside itself between 40 and
 64 harmonics, 0.55 between 64 and 96, 0.64 between 24 and 49 nodes and 0.58 between 49 and 99. The number of modes in the gap
 scales with the nodes (39, 74, 139 at 24, 49, 99), so counts compare only at AE3D's 49 nodes; the quotient of the archived
@@ -419,7 +421,7 @@ mode converges only when all of its harmonics are kept (+0.9% to -5.1%).
 **Verdict.** What agrees: the continuum (0.3%, gap edges 1-3%), the count (18-22 against 20), frequency range
 (28.4-34.9 against 28.6-33.2 kHz) and localization of the gap band at AE3D's resolution. What does not: the archived global
 mode is not an ALFVEX eigenmode. At matched settings its energy in ALFVEX's operator is 5.1% below its AE3D eigenvalue, and it is
-spread over many ALFVEX modes (27.6-30.7 kHz, largest overlap 0.18 at 27.61 kHz). PR #9 recorded the same from a separate
+spread over many ALFVEX modes (27.6-30.7 kHz, largest overlap 0.19 at 27.62 kHz). PR #9 recorded the same from a separate
 assembly: ALFVEX with physical shear indices 27.57 kHz, and a reconstruction of AE3D's public formulas 30.30 kHz (diagnostic
 numbers, not rerun here; its operator is not in this repository). The 27.6 kHz mode is therefore reproducible, but it is
 not unique: in this near-degenerate band the mode-by-mode eigenvectors are ill-conditioned, ALFVEX's own band subspace moves
