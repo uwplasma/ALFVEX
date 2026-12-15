@@ -509,6 +509,21 @@ Added in quadrature the budget is 1.2e-3 for $f$ (0.13 kHz) and 3.0e-3 for the g
 the `zs11` component. The FE-node level matters most: 24 nodes sit 0.28% below 96 nodes (the same bias in the
 before and after values of an optimization). The angle grid is exact once it resolves the harmonic products.
 
+**VMEC radial resolution of the two-sign gap modes** (vmex 0.18.1, the default both-sign basis, 24 FE nodes, `mboz = nboz = 6`,
+$28 \times 28$ angles, the three modes in 102-105 kHz of `test_regression_lpqa_gap_modes_on_both_signs`). The test pins the
+$n_s = 16$ values, which are a regression of that resolution, not converged frequencies:
+
+| $n_s$ | 16 | 25 | 33 | 50 | 75 | 100 | 150 | 200 |
+|---|---|---|---|---|---|---|---|---|
+| mode A (kHz) | 102.761 | 102.675 | 102.539 | 102.399 | 102.328 | 102.301 | 102.287 | 102.290 |
+| mode B (kHz) | 104.684 | 104.231 | 103.993 | 103.680 | 103.518 | 103.451 | 103.390 | 103.362 |
+| mode C (kHz) | 104.893 | 104.315 | 104.068 | 103.949 | 103.902 | 103.886 | 103.880 | 103.884 |
+
+Modes A and C settle by $n_s = 100$: 102.29 ± 0.01 and 103.88 ± 0.01 kHz (spread of the last three levels). Mode B converges at
+order 1.2 (fitted from 100, 150, 200) to 103.30 ± 0.07 kHz (Richardson extrapolation; the error bar is its distance from
+$n_s = 200$). At $n_s = 16$ the three modes are 0.47, 1.32 and 1.01 kHz (0.5-1.3%) above these values, more than the other
+resolutions of the budget above. Frequencies quoted as physics need $n_s \ge 100$.
+
 ## Optimization
 
 `examples/optimize_alfven.py` ({doc}`tutorials`, section 7), $n_s = 16$,
