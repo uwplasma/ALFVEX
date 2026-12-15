@@ -294,8 +294,10 @@ def geometry_frequencies(geo: Geometry, design: Design, mode_count: int = 3) -> 
     target = opts.pop("target_hz", None)
     target = None if target is None else (2 * jnp.pi * target) ** 2
     lam, _, status = solve(_nodes(geo, design.nodes), design.harmonics, design.density, target, **solver, vectors=False, **opts)
-    if target is None:
-        status = status._replace(gap=jax.lax.stop_gradient(lam[mode_count] - lam[mode_count - 1]))
+    check(1 <= mode_count <= len(lam), f"mode_count={mode_count} must lie in [1, {len(lam)}], the modes solved")
+    if target is None:  # every mode taken: no excluded eigenvalue, so no tie (lam[len(lam)] would clamp to lam[-1])
+        next_gap = lam[mode_count] - lam[mode_count - 1] if mode_count < len(lam) else jnp.inf
+        status = status._replace(gap=jax.lax.stop_gradient(next_gap))
     return _reject(_hz(lam[:mode_count]), status, lam), status
 
 
