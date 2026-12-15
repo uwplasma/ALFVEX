@@ -51,18 +51,19 @@ def test_regression_stellgap_continuum_on_all_surfaces(fx):
 
 
 def test_ae3d_gap_band_in_the_sine_basis(fx):
-    """ALFVEX in AE3D's sine basis at 24 harmonics: positive operator, archived global mode, band count and containment."""
-    r = kq.run(fx, 49, 24, 40, 24)
+    """ALFVEX in AE3D's sine basis at 24 harmonics: positive operator, archived global mode, band count and containment. The sector
+    couples ``m + m'`` up to 52, so 106 x 50 is the smallest unaliased grid (40 x 24 moved eigenfrequencies by up to 2.8e-3)."""
+    r = kq.run(fx, 49, 24, 106, 50)
     c = kq.compare(fx, r)
     assert r.khz.min() >= 0 and np.isfinite(r.khz).all() and np.allclose(r.F, r.F.conj().T, atol=1e-6 * np.abs(r.F).max())
     assert abs(c["rq"][c["global"]] / kq.GLOBAL_KHZ - 1) < 2e-2  # the archived mode's ALFVEX energy: +0.9% here, -1.1% at 64 harmonics
-    assert 10 <= len(c["band"]) <= 26  # AE3D has 20; ALFVEX 12-14, 22, 21 at 24, 40, 64 harmonics
-    assert c["contained"].mean() > 0.15  # the band is shared only in part: 0.22, 0.49, 0.41
+    assert 10 <= len(c["band"]) <= 26  # AE3D has 20; ALFVEX 14, 22, 21 at 24, 40, 64 harmonics
+    assert c["contained"].mean() > 0.15  # the band is shared only in part: 0.22, 0.49, 0.39
 
 
 @pytest.mark.slow
 def test_ae3d_band_at_64_harmonics(fx):
-    r = kq.run(fx, 49, 64, 48, 32)
+    r = kq.run(fx, 49, 64, 106, 50)
     c = kq.compare(fx, r)
     assert abs(c["rq"][c["global"]] / kq.GLOBAL_KHZ - 1) < 2e-2
     assert 18 <= len(c["band"]) <= 24 and c["contained"].mean() > 0.3
@@ -75,8 +76,8 @@ def test_parity_sectors_split_the_two_sign_problem_and_cos_is_stellgaps_basis(fx
     full = np.asarray(alfvex.continuum(geo, both, kq.RHO, 112, 72))
     cos, sin = (np.asarray(alfvex.continuum(geo, h, kq.RHO, 112, 72, parity=p)) for p in (1, -1))
     np.testing.assert_allclose(np.sort(np.concatenate([cos, sin], 1)), full, rtol=1e-9)
-    F, G = global_matrices(geo, both, kq.RHO, 64, 48)
-    sectors = [global_matrices(geo, h, kq.RHO, 64, 48, parity=p) for p in (1, -1)]
+    F, G = global_matrices(geo, both, kq.RHO, 106, 50)
+    sectors = [global_matrices(geo, h, kq.RHO, 106, 50, parity=p) for p in (1, -1)]
     lam = np.sort(np.concatenate([generalized_eigh(dense(A), dense(B))[0] for A, B in sectors]))
     np.testing.assert_allclose(lam, generalized_eigh(dense(F), dense(G))[0], rtol=1e-9)
     assert dense(sectors[0][0]).dtype == np.float64 and dense(sectors[0][0]).shape == (12 * 16, 12 * 16)

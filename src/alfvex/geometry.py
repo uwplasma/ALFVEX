@@ -249,7 +249,8 @@ def read_boozmn(path: str | Path) -> Geometry:
         arrays = {name: _surface_major(var[f"{name}_b"]) for name in _MODES if f"{name}_b" in var}
         if "gmn_b" in var:
             arrays["gmnc"] = _surface_major(var["gmn_b"])
-        jlist = np.asarray(var["jlist"][:], dtype=int) if "jlist" in var else np.arange(1, arrays["bmnc"].shape[0] + 1)
+        rows = arrays["bmnc"].shape[0]  # without jlist, every half surface 2..ns, booz_xform numbering
+        jlist = np.asarray(var["jlist"][:], dtype=int) if "jlist" in var else np.arange(2, rows + 2)
         ns = float(np.asarray(var["ns_b"][...])) if "ns_b" in var else float(jlist.max())
         if jlist.max() < ns:
             warnings.warn(
