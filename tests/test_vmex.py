@@ -63,14 +63,16 @@ def test_design_path_of_a_symmetric_state_is_real_under_jit():
 @pytest.mark.slow
 def test_regression_lpqa_gap_modes_on_both_signs():
     """Regression, labelled as such (plan 8.3): the n = 1 family of LP-QA (Landreman and Paul 2022) on both signs has three
-    modes in 102-105 kHz, 103.128, 103.946, 104.840 kHz at 24 FE nodes (102.355 and 104.579 on one sign) and 102.616,
-    103.125, 104.327 kHz at 49; ns = 16, mboz = nboz = 6, 28 x 28 angles. Step 1.1 moves them."""
+    modes in 102-105 kHz, 102.761, 104.684, 104.893 kHz at 24 FE nodes and 102.990, 104.531, 104.798 kHz at 49; ns = 16,
+    mboz = nboz = 6, 28 x 28 angles. Step 1.1 moves them. vmex 0.16 corrected the m = 1 R and Z of the first half surface (half
+    their sqrt(s) value before: R_10 / sqrt(s) = 0.072 against 0.155 on the next rows), which moved the modes from 103.128,
+    103.946, 104.840 and 102.616, 103.125, 104.327 kHz; iota, G, I, |B| and the Jacobian are unchanged."""
     h = alfvex.mode_family((1, -1, 3), 5)
     design = alfvex.prepare_design(
         INPUT, harmonics=h, density=3.4e-8, nodes=24, mboz=6, nboz=6, parameters=("rc11", "zs11", "rc12", "zs12")
     )
     geo = alfvex.design_geometry(jnp.zeros(4), design)
-    for nodes, want in ((24, [103.128, 103.946, 104.840]), (49, [102.616, 103.125, 104.327])):
+    for nodes, want in ((24, [102.761, 104.684, 104.893]), (49, [102.990, 104.531, 104.798])):
         g = geo.interpolate(jnp.arange(1, nodes + 1) / (nodes + 1))
         modes = alfvex.eigenmodes(g, h, design.density, target_hz=103e3, count=6, ntheta=28, nzeta=28, iters=200)
         f = np.sort(np.asarray(modes.frequencies_hz)) / 1e3
@@ -152,7 +154,12 @@ def test_konies_itpa_finite_beta_tae():
 @pytest.mark.slow
 def test_stellarator_drive_gradient_and_sidebands():
     """LP-QA n = 1 modes near 104 kHz driven by peaked 150 keV deuterons: helical sidebands ``k != n`` appear, and the
-    drive objective's ALFVEX chain (FE interpolation, shift-invert eigenvectors, drive) matches FD along the re-solved geometry."""
+    drive objective's ALFVEX chain (FE interpolation, shift-invert eigenvectors, drive) matches FD along the geometry direction.
+
+    The risk has a kink 4e-7 behind the base geometry along this direction (vmex >= 0.16): on the fourth node surface two
+    maxima of |B| (theta = pi, zeta = 0 and pi / 2) exchange the global maximum that bounds the passing pitches, so a central
+    difference across it averages two slopes (0.41% off at h = 1e-5). The jvp is the derivative on the side of the base
+    geometry; a second-order forward difference on the straight path g0 + t dg stays on that side."""
     design = alfvex.prepare_design(
         INPUT,
         harmonics=alfvex.mode_family((1, -1, 3), 5),
@@ -171,7 +178,9 @@ def test_stellarator_drive_gradient_and_sidebands():
     risk = jax.jit(lambda g: alfvex.drive_risk(alfvex.geometry_growth_rates(g, design, ions, 4, ntheta=32, nzeta=32)))
     value, ad = jax.jvp(risk, (g0,), (dg,))
     assert jnp.isfinite(value) and value > 0
-    np.testing.assert_allclose(ad, (risk(gp) - risk(gm)) / (2 * h), rtol=2e-4)  # vmex 0.14: 1.4e-4 at h = 1e-5, 9e-5 at 1e-6 (flat)
+    line = lambda t: risk(jax.tree_util.tree_map(lambda a, b: a + t * b, g0, dg))  # noqa: E731
+    t = 1e-6
+    np.testing.assert_allclose(ad, (-3 * value + 4 * line(t) - line(2 * t)) / (2 * t), rtol=2e-5)  # vmex 0.18: 5e-7
     geo = g0.interpolate(jnp.arange(1, 17) / 17)
     ev = alfvex.eigenmodes(geo, design.harmonics, 3.4e-8, target_hz=104e3, count=4, ntheta=16, nzeta=16)
     pairs, gam = alfvex.growth_rate(
