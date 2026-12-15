@@ -38,7 +38,7 @@ need `jax.grad(..., allow_int=True)`.
 | `geometry_growth_rates` | `Geometry` leaves, `ions.density` | jit, grad, jvp | NaN unless the underlying solve converged without a tie |
 | `classify_modes` | none | none (host, not traceable) | reports `ModeClass`; it decides which modes an objective may act on and is never differentiated |
 | `load`, `run`, `main` | none | none | `ValueError` for unknown TOML tables or keys; the command line runs only the `continuum` and `eigenmodes` tasks |
-| `enable_cache` | none | none (host) | keeps JAX compilations on disk (`~/.cache/alfvex/jax` unless `path` is given) and returns the directory; a cache directory the user already set is kept; not called at import (`alfvex run` and the examples call it) |
+| `enable_cache` | none | none (host) | keeps JAX compilations on disk (`~/.cache/alfvex/jax` unless `path` is given) and returns the directory; a cache directory the user already set is kept; not called at import; `alfvex run` calls it unless `--no-cache` is given, and no example calls it directly (`examples/ctok_boozmn.py` reaches it through `alfvex run --cache` when `RESEARCH = True`) |
 
 `Status.gap` is the distance of the nearest excluded eigenvalue to the target minus that of the farthest selected one; `gap <= 0`
 means the selection splits a tied set and has no derivative. The transforms and failure behaviour above are pinned by `test_documented_transforms_and_failure_behaviour`; vmap of the vmex design path is not tested.
