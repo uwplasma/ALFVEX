@@ -651,8 +651,8 @@ def test_soft_bmax_is_smooth_across_a_swap_of_maxima_and_bounded():
     from alfvex.drive import _soft_max
 
     th, ze = np.meshgrid(np.linspace(0, 2 * np.pi, 32, endpoint=False), np.linspace(0, 2 * np.pi, 16, endpoint=False), indexing="ij")
-    bump = lambda c, z: np.exp(-((th - np.pi) ** 2 + (ze - z) ** 2) / 0.3)  # noqa: E731
-    B = lambda a: jnp.asarray(1.0 + (0.1 + a) * bump(0, 0)[None] + (0.1 - a) * bump(0, np.pi)[None])  # noqa: E731
+    bump = lambda z: np.exp(-((th - np.pi) ** 2 + (ze - z) ** 2) / 0.3)  # noqa: E731
+    B = lambda a: jnp.asarray(1.0 + (0.1 + a) * bump(0)[None] + (0.1 - a) * bump(np.pi)[None])  # noqa: E731
     hard = lambda a: jnp.max(B(a))  # noqa: E731
     h = 1e-4
     assert abs((hard(h) - hard(-h)) / (2 * h)) < 0.5 * abs(jax.grad(hard)(h))  # the hard maximum kinks: slopes +1 and -1
@@ -664,3 +664,27 @@ def test_soft_bmax_is_smooth_across_a_swap_of_maxima_and_bounded():
     tok = torus()
     rates = [drive(tok, ((10, 6), (11, 6)), helical=0, nzeta=1, softness=s) for s in (None, 1e-3)]
     assert rates[1] == pytest.approx(rates[0], rel=0.05)  # a small bias in the passing boundary
+    for bad in (0.0, -1e-3, np.nan, np.inf):
+        with pytest.raises(ValueError, match="softness must be positive and finite"):
+            drive(tok, ((10, 6), (11, 6)), helical=0, nzeta=1, softness=bad)
+    assert jnp.isnan(_soft_max(B(0.0), jnp.asarray(-1e-3)))  # under jit the check is skipped: NaN, not a soft minimum
+
+
+def test_soft_bmax_drive_gradient_across_a_swap_of_maxima():
+    """|B| = B0 (1 - eps sqrt(s) cos(theta) + 0.01 cos(2 zeta) + a cos(zeta)) has maxima at zeta = 0 and pi that swap at a = 0. At
+    a = 2e-4 they differ by 1.2e-3 T, inside the soft temperature 1e-3 <|B|>, so both carry weight. jax.grad of the rate in a matches
+    central differences at h = 1e-5 and 1e-6 (measured 1.4e-6 and 2.1e-8: second order); the hard rate's central difference at
+    h = 1e-3 crosses the swap and misses its derivative by 68%. Only the k = n resonances (helical = 0): enough for B_max."""
+
+    def rate(a, softness):
+        g, z = torus(), jnp.zeros((NS, 2))
+        pads = {k: jnp.concatenate([getattr(g, k), z], 1) for k in ("rmnc", "rmns", "zmnc", "zmns", "pmnc", "pmns", "bmns", "gmnc", "gmns")}
+        bmnc = jnp.concatenate([g.bmnc, 3 * jnp.stack([0.01 + 0 * S40, 2e-4 + a + 0 * S40], 1)], 1)
+        geo = replace(g, xm=jnp.array([0.0, 1, 2, 0, 0]), xn=jnp.array([0.0, 0, 0, 2, 1]), bmnc=bmnc, **pads)
+        return drive(geo, ((10, 6), (11, 6)), helical=0, sidebands=1, ntheta=32, nzeta=16, softness=softness)
+
+    grad = float(jax.grad(rate)(0.0, 1e-3))
+    for h, tol in ((1e-5, 1e-5), (1e-6, 1e-6)):
+        assert grad == pytest.approx(float((rate(h, 1e-3) - rate(-h, 1e-3)) / (2 * h)), rel=tol)
+    hard = lambda a: rate(a, None)  # noqa: E731
+    assert abs(float((hard(1e-3) - hard(-1e-3)) / 2e-3) / float(jax.grad(hard)(0.0)) - 1) > 0.5

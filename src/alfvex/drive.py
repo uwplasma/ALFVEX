@@ -131,7 +131,8 @@ def growth_rate(
     ``|B|`` on each surface, refined by Newton on its Fourier series. That maximum is not differentiable where two local maxima of
     ``|B|`` exchange the global maximum, so the rate has a kink there and its derivative is one-sided. A number ``s`` uses the
     log-sum-exp soft maximum of the ``ntheta x nzeta`` samples with temperature ``s <|B|>`` (surface mean). It is smooth everywhere
-    and lies above the sample maximum by at most ``s <|B|> ln(ntheta nzeta)``; it is meant for optimization.
+    and lies above the sample maximum by at most ``s <|B|> ln(ntheta nzeta)``; it is meant for optimization. ``s`` must be positive
+    and finite (``ValueError``); it may be traced (``jax.grad`` in ``s``), and a traced ``s <= 0`` gives NaN.
 
     ``standing=True`` reads ``phi`` as a cosine- or sine-sector mode of :func:`alfvex.eigenmodes`, the standing wave
     ``Re sum_h phi_h exp(i(m_h theta - n_h zeta))``: the rate is that of its travelling components ``phi / 2`` on ``(m, n)``
@@ -162,6 +163,8 @@ def growth_rate(
     kt, kz = np.meshgrid(*(np.fft.fftfreq(k, 1.0 / k) for k in (ntheta, nzeta)), indexing="ij")
     rational = jnp.any((jnp.asarray(geo.iota)[:, None, None] * kt + kz == 0) & ((kt != 0) | (kz != 0)))
     check((guard != 0) | ~rational, "guard = 0 on a rational surface: iota k_theta + k_zeta = 0 for a nonconstant harmonic of the grid")
+    if softness is not None:
+        check((softness > 0) & jnp.isfinite(softness), "softness must be positive and finite, or None for the exact maximum")
     gamma = _growth_rate(omega, jnp.asarray(phi), geo, hm, ions, mass_density, pairs, boundary, guard, nodes, ntheta, nzeta, softness)
     return (pairs.astype(int), gamma) if resolved else jnp.sum(gamma)
 
@@ -340,7 +343,7 @@ def _soft_max(B: jax.Array, softness: Any) -> jax.Array:
     largest sample and at most ``softness mean(B) ln(T Z)`` above it. The shift by the largest sample cancels exactly, so it
     carries no derivative."""
     top = jax.lax.stop_gradient(B.reshape(len(B), -1).max(1))
-    tau = softness * B.mean((1, 2))
+    tau = jnp.where(softness > 0, softness, jnp.nan) * B.mean((1, 2))  # a soft minimum for softness < 0: NaN instead
     return top + tau * jnp.log(jnp.sum(jnp.exp((B.reshape(len(B), -1) - top[:, None]) / tau[:, None]), 1))
 
 
