@@ -104,9 +104,9 @@ def test_cluster_drive_risk_has_the_finite_difference_derivative_near_the_except
         bmnc=pad(g.bmnc, 0.3 * g.bmnc[:, 1]),
         **{k: pad(getattr(g, k), 0 * s) for k in ("rmnc", "zmns", "gmnc")},
     )
-    d = Design("", (), (), alfvex.mode_family(1, 6, 0), RHO, 16, dict(ntheta=16, nzeta=8, target_hz=65e3, count=2))
+    d = Design("", (), (), alfvex.mode_family(1, 6, 0), RHO, 16, dict(ntheta=32, nzeta=8, target_hz=65e3, count=2))
     ions = lambda c: alfvex.FastIons(density=c * 1e17 * jnp.exp(-8 * jnp.arange(1, 17) / 17), temperature_ev=200e3)  # noqa: E731
-    rates = lambda c, **k: alfvex.geometry_growth_rates(geo, d, ions(c), 2, nodes=16, ntheta=16, nzeta=8, **k)  # noqa: E731
+    rates = lambda c, **k: alfvex.geometry_growth_rates(geo, d, ions(c), 2, nodes=16, ntheta=32, nzeta=8, **k)  # noqa: E731
     f, one = alfvex.geometry_frequencies(geo, d, 2)[0], rates(1.0, cluster=True)
     np.testing.assert_allclose(one.sum(), rates(1.0).sum(), rtol=1e-12)  # sets of the same pair: equal traces
     c = 2 * np.pi * abs(float(f[1] - f[0])) / float(one[0] - one[1])  # c*
