@@ -16,10 +16,11 @@ from typing import Any, NamedTuple
 import jax
 import jax.numpy as jnp
 import numpy as np
+import solvax
 
 from .continuum import block_matrices, continuum, continuum_matrices, generalized_eigh, on_rows, spectral_blocks
 from .drive import FastIons, growth_rate, pair_rates
-from .eigen import Status, _hz, eigenmodes, selected, solve, split_solver, travelling
+from .eigen import Status, _certified, _hz, band, eigenmodes, global_matrices, selected, solve, split_solver, travelling
 from .geometry import Geometry, axisymmetric, check, from_booz_xform, surface_grid
 
 
@@ -276,7 +277,112 @@ def _reject(x: jax.Array, status: Status, omega2: jax.Array) -> jax.Array:
     return x + jnp.where(selected(status.converged, status.gap, omega2), 0.0, jnp.nan)
 
 
-def geometry_frequencies(geo: Geometry, design: Design, mode_count: int = 3) -> tuple[jax.Array, Status]:
+class ModeReference(NamedTuple):
+    """Modes to follow across design steps (:func:`mode_reference`): ``structures`` ``(modes, nodes, H)`` and ``frequencies_hz``
+    at the base design, constants. ``candidates`` modes nearest the target (the lowest without one) are searched; a match
+    needs an inertia-norm overlap of at least ``min_overlap`` and a lead of at least ``guard`` over the next candidate."""
+
+    structures: jax.Array
+    frequencies_hz: jax.Array
+    candidates: int = 8
+    min_overlap: float = 0.9
+    guard: float = 0.2
+
+
+class ModeMatch(NamedTuple):
+    """Result of :func:`match_modes`, one entry per reference mode: ``frequencies_hz`` (NaN, with NaN derivatives, unless
+    ``matched``), the candidate ``index``, the inertia-norm ``overlap`` of the match, its ``nodal`` overlap, the ``lead`` of the
+    match over the next candidate in inertia-norm overlap, ``matched`` and the solver ``status``."""
+
+    frequencies_hz: jax.Array
+    index: jax.Array
+    overlap: jax.Array
+    nodal: jax.Array
+    lead: jax.Array
+    matched: jax.Array
+    status: Status
+
+
+def _design_solve(geo: Geometry, design: Design, vectors: bool, count: int | None = None) -> tuple[jax.Array, Any, Status]:
+    """``(omega2, x, status)`` of ``geo`` on the design's FE nodes; ``count`` replaces the design's (targeted solve only)."""
+    solver, opts = split_solver(design.options)
+    target = opts.pop("target_hz", None)
+    target = None if target is None else (2 * jnp.pi * target) ** 2
+    if count is not None and target is not None:
+        solver["count"] = count
+    return solve(_nodes(geo, design.nodes), design.harmonics, design.density, target, **solver, vectors=vectors, **opts)
+
+
+def mode_reference(
+    geo: Geometry, design: Design, mode_count: int = 1, candidates: int = 8, min_overlap: float = 0.9, guard: float = 0.2
+) -> ModeReference:
+    """The first ``mode_count`` modes of :func:`geometry_frequencies` at ``geo`` (the base design), held constant, to follow
+    with ``reference=`` in :func:`geometry_frequencies`, :func:`design_frequencies` and :func:`match_modes`."""
+    check(mode_count <= candidates, "candidates must be at least mode_count")
+    lam, x, _ = _design_solve(geo, design, True)
+    return ModeReference(*jax.lax.stop_gradient((x[:mode_count], _hz(lam[:mode_count]))), candidates, min_overlap, guard)
+
+
+def _overlaps(geo: Geometry, design: Design, x: jax.Array, y: jax.Array) -> tuple[jax.Array, jax.Array]:
+    """Inertia-norm and nodal overlaps ``|<y_r, x_k>| / (|y_r| |x_k|)`` of the real potentials (reference ``y``, candidates ``x``).
+
+    Each structure is lifted onto both signs ``(m, n)``, ``(-m, -n)``: a standing (sector) mode as its real potential
+    ``(x / 2, conj(x) / 2)``, invariant to its sign, so cosine and sine partners are orthogonal; a travelling mode as its
+    complex field, invariant to its phase. The inertia form is ``G`` on both signs at ``geo``, the norm in which the solver
+    normalizes its modes, so the overlaps of one reference mode obey Bessel's inequality over the candidates."""
+    parity, grid = design.options.get("parity"), {k: v for k, v in design.options.items() if k in ("ntheta", "nzeta", "finite_beta")}
+    geo, h = _nodes(geo, design.nodes), np.asarray(design.harmonics, dtype=float)
+    blocks = spectral_blocks(geo, h, parity)
+    sector = [b.parity in (1, -1) for b in blocks]
+    check(all(sector) or not any(sector), "mode tracking needs sector modes or travelling modes alone: give one family or a parity")
+    both = np.unique(np.concatenate([h, -h]), axis=0)
+    plus, minus = (np.flatnonzero((both[None] == s * h[:, None]).all(-1)) % len(both) for s in (1, -1))
+    folded = np.zeros(len(h), bool)
+    for b in blocks:
+        folded[b.rows[b.sign < 0]] = True
+
+    def lift(v: jax.Array) -> jax.Array:
+        a, c = (0.5 * v, 0.5 * jnp.conj(v)) if all(sector) else (jnp.where(folded, 0, v), jnp.where(folded, jnp.conj(v), 0))
+        return jnp.zeros((*v.shape[:-1], len(both)), complex).at[..., plus].add(a).at[..., minus].add(c)
+
+    G = global_matrices(geo, both, design.density, parity="single", **grid)[1]
+    zx, zy = lift(x), lift(y)
+    Gx = jnp.moveaxis(solvax.block_tridiag_matvec(*band(G), jnp.moveaxis(zx, 0, -1)), -1, 0)
+    Gy = jnp.moveaxis(solvax.block_tridiag_matvec(*band(G), jnp.moveaxis(zy, 0, -1)), -1, 0)
+    dot = lambda a, b: jnp.einsum("rnh,knh->rk", jnp.conj(a), b)  # noqa: E731
+    norm = lambda a, b: jnp.sqrt(jnp.abs(jnp.einsum("knh,knh->k", jnp.conj(a), b)))  # noqa: E731
+    inertia = jnp.abs(dot(zy, Gx)) / norm(zy, Gy)[:, None] / norm(zx, Gx)[None]
+    return inertia, jnp.abs(dot(zy, zx)) / norm(zy, zy)[:, None] / norm(zx, zx)[None]
+
+
+def match_modes(geo: Geometry, design: Design, reference: ModeReference) -> ModeMatch:
+    """Follow the ``reference`` modes to ``geo`` (traceable): among the ``reference.candidates`` modes of the solve, each reference
+    mode takes the one of largest inertia-norm overlap (:func:`_overlaps`).
+
+    The selection is piecewise constant (no derivative), so ``frequencies_hz`` carries the derivative of the matched mode. A step
+    is rejected, as a tie is (:func:`geometry_frequencies`), with NaN values and derivatives, unless the solve converged
+    without a tie, every match has an overlap of at least ``min_overlap`` and a lead of at least ``guard`` over the next
+    candidate, and no candidate is matched twice: a mode that left the candidate set or crossed another one is never
+    replaced silently by its neighbour."""
+    lam, x, status = _design_solve(geo, design, True, reference.candidates)
+    if design.options.get("target_hz") is None:  # the lowest candidates of the dense solve; gap as in geometry_frequencies
+        if len(lam) > reference.candidates:
+            status = status._replace(gap=jax.lax.stop_gradient(lam[reference.candidates] - lam[reference.candidates - 1]))
+        lam, x = lam[: reference.candidates], x[: reference.candidates]
+    check(reference.structures.shape[1:] == x.shape[1:], "the reference was taken on other nodes or harmonics")
+    inertia, nodal = _overlaps(jax.lax.stop_gradient(geo), design, jax.lax.stop_gradient(x), reference.structures)
+    k, rows = jnp.argmax(inertia, 1), jnp.arange(len(inertia))
+    best = inertia[rows, k]
+    lead = best - jnp.max(inertia.at[rows, k].set(-jnp.inf), 1, initial=0.0)
+    distinct = jnp.all((k[:, None] != k[None]) | jnp.eye(len(k), dtype=bool))
+    ok = selected(status.converged, status.gap, lam) & distinct & jnp.all(best >= reference.min_overlap) & jnp.all(lead >= reference.guard)
+    f = _certified(_hz(lam[k]), ok) + jnp.where(ok, 0.0, jnp.nan)
+    return ModeMatch(f, k, best, nodal[rows, k], lead, ok, status)
+
+
+def geometry_frequencies(
+    geo: Geometry, design: Design, mode_count: int = 3, reference: ModeReference | None = None
+) -> tuple[jax.Array, Status]:
     """Global frequencies (Hz) of ``geo`` on the design's FE nodes and the solver :class:`~alfvex.eigen.Status`.
 
     Without ``target_hz`` the lowest ``mode_count`` from the dense solve (``status.gap`` is the distance of the next
@@ -284,7 +390,13 @@ def geometry_frequencies(geo: Geometry, design: Design, mode_count: int = 3) -> 
     are NaN, with NaN derivatives, unless the solve converged and the selection does not split a tied set (``gap > 1e-8 max|omega^2|``).
     They carry first-order Hellmann-Feynman derivatives only; use :func:`classify_modes` to decide whether a selected
     mode is a gap mode rather than continuum-like before treating it as one.
+
+    With a ``reference`` (:func:`mode_reference`) the frequencies are those of the reference modes followed by overlap
+    (:func:`match_modes`), ``mode_count`` is not used, and an ambiguous or lost match is NaN as a tie is.
     """
+    if reference is not None:
+        m = match_modes(geo, design, reference)
+        return m.frequencies_hz, m.status
     solver, opts = split_solver(design.options)
     target = opts.pop("target_hz", None)
     target = None if target is None else (2 * jnp.pi * target) ** 2
@@ -294,10 +406,18 @@ def geometry_frequencies(geo: Geometry, design: Design, mode_count: int = 3) -> 
     return _reject(_hz(lam[:mode_count]), status, lam), status
 
 
-def design_frequencies(offsets: Any, design: Design, mode_count: int = 3) -> tuple[jax.Array, Status]:
-    """``boundary offsets -> vmex -> booz_xform_jax -> FE nodes -> (frequencies in Hz, Status)``, differentiable (first order)."""
-    run = _compiled(design, ("frequencies", mode_count), lambda g: geometry_frequencies(g, design, mode_count))
-    return run(design_geometry(offsets, design))
+def design_frequencies(
+    offsets: Any, design: Design, mode_count: int = 3, reference: ModeReference | None = None
+) -> tuple[jax.Array, Status]:
+    """``boundary offsets -> vmex -> booz_xform_jax -> FE nodes -> (frequencies in Hz, Status)``, differentiable (first order);
+    ``reference`` follows modes by overlap (:func:`geometry_frequencies`)."""
+    if reference is None:
+        run = _compiled(design, ("frequencies", mode_count), lambda g: geometry_frequencies(g, design, mode_count))
+        return run(design_geometry(offsets, design))
+    r = reference
+    track = lambda g, y, f: geometry_frequencies(g, design, reference=r._replace(structures=y, frequencies_hz=f))  # noqa: E731
+    run = _compiled(design, ("tracked", r.candidates, r.min_overlap, r.guard), track)
+    return run(design_geometry(offsets, design), r.structures, r.frequencies_hz)
 
 
 def geometry_growth_rates(

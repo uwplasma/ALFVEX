@@ -254,7 +254,7 @@ def test_asymmetric_equilibrium_wout_path_and_design_tables_agree(tmp_path):
 
 
 def _gap_design(**options):
-    """LP-QA, the n = 1 family: its two gap modes (102.1 and 103.5 kHz, in the 96-142 kHz gap) are the 2 nearest 103 kHz."""
+    """LP-QA, the n = 1 family: its two gap modes (102.07 and 102.34 kHz, in the 96-142 kHz gap) are the 2 nearest 103 kHz."""
     settings = dict(harmonics=alfvex.mode_family((1, -1, 3), 5), density=3.4e-8, nodes=24, ntheta=16, nzeta=16, target_hz=103e3, count=2)
     return alfvex.prepare_design(INPUT, **{**settings, **options})
 
@@ -272,12 +272,45 @@ def test_resolved_equilibrium_derivative_has_a_gauge_floor():
     With vmex <= 0.13 the remainder (4.6e-4) is flat in the step, so it is not truncation or noise: it is the m = 1 Z_sin gauge
     that each re-solve lets drift and the adjoint holds fixed (4.4e-4 for iota, plan.md P3). vmex 0.14 holds the m = 1 family in
     the implicit solve and its derivative, which closes it (3e-7 and 1e-8, truncation falling with the step).
+    The same mode followed by overlap (``reference``, among 8 candidates) has the same value and gradient and the same remainder.
     """
     d = _gap_design(parameters=("zs01",))
-    f = lambda p: alfvex.design_frequencies(p, d, 2)[0][0]  # noqa: E731
     p0 = jnp.zeros(1)
-    err = np.abs(_resolve_fd(f, p0, 0, (1e-4, 1e-5)) / jax.grad(f)(p0)[0] - 1)
-    assert err.max() < 1e-3 and (err[1] < 1e-6 or err[0] == pytest.approx(err[1], rel=1e-2))  # closed (vmex >= 0.14) or a flat floor
+    ref = alfvex.mode_reference(alfvex.design_geometry(p0, d), d, 1)
+    plain, tracked = (lambda p, r=r: alfvex.design_frequencies(p, d, 2, reference=r)[0][0] for r in (None, ref))
+    (v, ad), (vt, adt) = jax.value_and_grad(plain)(p0), jax.value_and_grad(tracked)(p0)
+    np.testing.assert_allclose([vt, adt[0]], [v, ad[0]], rtol=1e-9)
+    for f in (plain, tracked):
+        err = np.abs(_resolve_fd(f, p0, 0, (1e-4, 1e-5)) / ad[0] - 1)
+        assert err.max() < 1e-3 and (err[1] < 1e-6 or err[0] == pytest.approx(err[1], rel=1e-2))  # closed (vmex >= 0.14) or a flat floor
+
+
+@pytest.mark.slow
+def test_tracked_gap_mode_is_continuous_where_the_selection_switches():
+    """Along ``zs11`` of LP-QA the 102.07 kHz mode leaves the 2 modes nearest 103 kHz between 8.7626e-5 and 8.7627e-5: the
+    design's ``[0]`` jumps by 272.6 Hz to its neighbour with no warning (NaN only in a tie band near 8.76265e-5). Followed by
+    inertia-norm overlap (8 candidates, overlap 0.999994, lead 0.9993) it moves by -2.7 mHz, and its gradient between the two
+    points matches re-solved differences straddling the switch (3.2e-5 and 3.2e-7, the h^2 truncation of the gauge test).
+    A reference that mixes two modes equally (a constructed crossing: overlaps 0.707 and 0.707) and a mode lost from a
+    2-candidate set (overlap 2e-4) are rejected with NaN values and gradients."""
+    d = _gap_design(parameters=("zs11",))
+    g0 = alfvex.design_geometry(jnp.zeros(1), d)
+    ref = alfvex.mode_reference(g0, d, 2)
+    one = ref._replace(structures=ref.structures[:1], frequencies_hz=ref.frequencies_hz[:1])
+    plain, tracked = (lambda p, r=r: alfvex.design_frequencies(p, d, 2, reference=r)[0][0] for r in (None, one))
+    a, b = jnp.array([8.7626e-5]), jnp.array([8.7627e-5])
+    assert float(plain(b) - plain(a)) > 250
+    assert float(tracked(b) - tracked(a)) == pytest.approx(-2.71e-3, abs=1e-4)
+    p0 = jnp.array([8.76265e-5])
+    err = np.abs(_resolve_fd(tracked, p0, 0, (1e-4, 1e-5)) / jax.grad(tracked)(p0)[0] - 1)
+    assert err[0] < 1e-4 and err[1] < 1e-6
+    mixed = one._replace(structures=(ref.structures[:1] + ref.structures[1:]) / jnp.sqrt(2.0))
+    m = alfvex.match_modes(g0, d, mixed)
+    assert not m.matched and m.lead[0] < 1e-6 and m.overlap[0] == pytest.approx(2**-0.5, abs=1e-6)
+    grad = jax.grad(lambda g: alfvex.geometry_frequencies(g, d, reference=mixed)[0][0])(g0)
+    assert np.isnan(np.asarray(grad.iota)).all() and np.isnan(m.frequencies_hz[0])
+    lost = alfvex.match_modes(alfvex.design_geometry(jnp.array([1e-4]), d), d, one._replace(candidates=2))
+    assert not lost.matched and lost.overlap[0] < 1e-3 and np.isnan(lost.frequencies_hz[0])
 
 
 @pytest.mark.scheduled

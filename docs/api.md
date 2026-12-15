@@ -35,6 +35,7 @@ need `jax.grad(..., allow_int=True)`.
 | `prepare_design` | none (host: runs vmex once) | none | builds the static part; needs the `vmex` extra |
 | `design_geometry`, `state_geometry`, `design_state`, `design_params` | boundary `offsets` | jit, grad, jvp, vjp | implicit vmex adjoint, one extra equilibrium solve per scalar; the equilibrium must be converged (`ftol`) |
 | `geometry_frequencies`, `design_frequencies` | boundary `offsets` or `Geometry` leaves | jit, grad, jvp, vjp | returns `(frequencies_hz, Status)`; frequencies **and** tangents are NaN unless `converged` and `gap > 1e-8 max|omega2|` |
+| `mode_reference`, `match_modes`; `reference=` of `geometry_frequencies`, `design_frequencies` | `Geometry` leaves or boundary `offsets`; the reference is a constant | jit, grad, jvp, vjp | follows modes by inertia-norm overlap among `candidates` (8); the match is piecewise constant, so the derivative is that of the matched mode. Values **and** tangents are NaN unless the solve converged without a tie, every overlap is at least `min_overlap` (0.9), leads the next candidate by `guard` (0.2) and no candidate is matched twice; through vmex a NaN cotangent raises vmex's `AdjointSolveError`, as at a tie. Without `reference` the result is unchanged |
 | `geometry_growth_rates` | `Geometry` leaves, `ions.density` | jit, grad, jvp | NaN unless the underlying solve converged without a tie |
 | `classify_modes` | none | none (host, not traceable) | reports `ModeClass`; it decides which modes an objective may act on and is never differentiated |
 | `load`, `run`, `main` | none | none | `ValueError` for unknown TOML tables or keys; the command line runs only the `continuum` and `eigenmodes` tasks |
@@ -62,6 +63,7 @@ means the selection splits a tied set and has no derivative. The transforms and 
 | Smooth objectives (section 9) | `window_risk`, `soft_max`, `drive_risk`, `gap_closure` | `test_objectives_are_smooth`, `test_gap_closure_is_smooth_where_the_widest_gap_changes` |
 | Compression harmonics and $f_\mathrm{cont}$ (section 10) | `compression_harmonics`, `continuum_cost` | `test_continuum_cost_of_an_elliptic_torus`, `test_continuum_cost_is_continuous_across_the_helicity_cut` |
 | Mode classification (section 10) | `classify_modes` | `test_classification_separates_gap_modes_from_the_continuum_on_ctok` |
+| Mode identity across design steps (section 10) | `mode_reference`, `match_modes` | `test_tracked_gap_mode_is_continuous_where_the_selection_switches`, `test_resolved_equilibrium_derivative_has_a_gauge_floor` |
 
 ## Geometry
 

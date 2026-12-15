@@ -976,3 +976,26 @@ first order in the geometry (rule 5 of the plan): they return the solver `Status
 converged and its selection does not split a tied set ($\mathrm{gap} > 10^{-8}\max|\omega^2|$). The classification is a separate, non-differentiable
 check that the selected modes are the ones the objective is meant to move.
 
+### Following a mode across design steps
+
+The selection keeps the `count` modes nearest `target_hz` in order, so a mode that drifts out of that window is replaced by
+its neighbour without warning: along `zs11` of LP-QA (the gap design of `tests/test_vmex.py`) the first of the two modes nearest 103 kHz
+jumps from 101833.6 to 102106.1 Hz between $8.7626\times10^{-5}$ and $8.7627\times10^{-5}$ m, NaN only in a tie band between.
+At each point the derivative is right for the mode selected; across the switch an optimizer pairs the value of one mode
+with the gradient of another. {func}`alfvex.mode_reference` holds the structures of the selected modes at the base design as
+constants; with `reference=`, {func}`alfvex.geometry_frequencies` and {func}`alfvex.design_frequencies` solve for
+`candidates` modes and give each reference mode the candidate of largest overlap in the inertia norm,
+$\lvert\langle y_r, x_k\rangle_G\rvert / (\lVert y_r\rVert_G \lVert x_k\rVert_G)$ with $G$ of the current design
+({func}`alfvex.match_modes`). The structures are compared as real potentials on both signs $(m, n)$, $(-m, -n)$, so the
+overlap does not depend on the sign of a standing mode or the phase of a travelling one, and a cosine mode is orthogonal to
+its sine partner. Since the candidates are $G$-orthonormal, the squared overlaps of one reference mode sum to at most one,
+and an overlap above $1/\sqrt2$ can belong to one candidate only. The index is piecewise constant, so the derivative is that of the matched mode.
+The step is rejected, NaN in value and derivative as at a tie, if a best overlap is below `min_overlap` (0.9), leads the
+next candidate by less than `guard` (0.2), or two reference modes take one candidate. On the scan above the followed mode
+keeps overlap 0.999994 and lead 0.9993, moves by $-2.7$ mHz across the switch, and its gradient matches re-solved differences of step $10^{-4}$ and
+$10^{-5}$ to $3.2\times10^{-5}$ and $3.2\times10^{-7}$ (the $h^2$ truncation); the nodal overlap of its neighbours is 0.66
+to 0.77, their inertia-norm overlap below $10^{-3}$. An equal mixture of two modes (overlaps 0.707, 0.707) and a mode lost
+from a two-candidate set (overlap $2\times10^{-4}$) are rejected. Not built: the guard band of harmonics, the cluster trace
+through a genuine crossing and shortening of the step by the caller (plan step 2.7). As noted above for refinement, a
+continuum-like mode has a singular $\phi'$ that dominates the $G$ norm; the matching is meant for gap modes.
+
