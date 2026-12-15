@@ -149,6 +149,36 @@ def test_read_boozmn_orientation_follows_named_dimensions(tmp_path, shape):
     np.testing.assert_array_equal(geo.bmnc, bmnc)
 
 
+def test_read_boozmn_without_jlist_numbers_rows_as_booz_xform(tmp_path):
+    """A file without ``jlist`` holds the half surfaces 2..ns: its rows were read as 1..ns - 1, one surface inward, with s < 0 first
+    and the profiles shifted by one row."""
+    from netCDF4 import Dataset
+
+    src = Path(__file__).parent / "data" / "boozmn_ctok.nc"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ref = alfvex.read_boozmn(src)
+    with Dataset(src) as a, Dataset(tmp_path / "boozmn_nojlist.nc", "w") as b:
+        for name, dim in a.dimensions.items():
+            b.createDimension(name, len(dim))
+        for name, v in a.variables.items():
+            if name != "jlist":  # CTOK's rows are 2..100, every half surface up to its gap at the edge
+                b.createVariable(name, v.datatype, v.dimensions)[...] = v[...]
+    with pytest.warns(UserWarning, match="outer half surface 101"):  # the rows stop at 100 of ns_b = 101, as with jlist
+        geo = alfvex.read_boozmn(tmp_path / "boozmn_nojlist.nc")
+    for name in ("s", "iota", "G", "I", "bmnc"):
+        np.testing.assert_array_equal(getattr(geo, name), getattr(ref, name))
+    with Dataset(tmp_path / "boozmn_nojlist.nc") as a, Dataset(tmp_path / "boozmn_bare.nc", "w") as b:  # neither jlist nor ns_b
+        for name, dim in a.dimensions.items():
+            b.createDimension(name, len(dim))
+        for name, v in a.variables.items():
+            if name != "ns_b":
+                b.createVariable(name, v.datatype, v.dimensions)[...] = v[...]
+    bare = alfvex.read_boozmn(tmp_path / "boozmn_bare.nc")  # ns is then the last row, 100
+    np.testing.assert_allclose(bare.s, (np.arange(2, 101) - 1.5) / 99)
+    np.testing.assert_array_equal(bare.I, ref.I)
+
+
 def test_circular_torus_is_traceable_and_frequency_scales_with_B0():
     sum_f = lambda b: alfvex.continuum(alfvex.circular_torus(B0=b), [[1.0, 1.0]], 3.4e-8).sum()  # noqa: E731
     assert jax.grad(sum_f)(3.0) == pytest.approx(sum_f(3.0) / 3.0, rel=1e-10)  # f ~ G/R = B0
