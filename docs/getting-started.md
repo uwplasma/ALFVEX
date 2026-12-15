@@ -11,7 +11,7 @@
 
 ## Install
 
-ALFVEX needs Python 3.10 or newer, JAX 0.4.38 or newer and `solvax>=0.36.0`; the `vmex` extra needs Python 3.11 or newer and `vmex>=0.13.0`. ALFVEX is on PyPI as
+ALFVEX needs Python 3.10 or newer, JAX 0.4.38 or newer and `solvax>=0.36.0`; the `vmex` extra needs Python 3.11 or newer and `vmex>=0.16.0`. ALFVEX is on PyPI as
 `alfvex` (`pip install alfvex`, extras as below) and is imported as `alfvex`. Do not
 `pip install fax`, an unrelated package. From a clone, the commands below install the development version.
 
