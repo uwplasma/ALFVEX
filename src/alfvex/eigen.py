@@ -98,7 +98,8 @@ def global_matrices(
     parity: int | None = None,
 ) -> tuple[Blocks, Blocks]:
     """Bending ``F`` and inertia ``G`` (``w^2`` in rad^2/s^2); surfaces must lie strictly inside ``(0, 1)``. ``ntheta`` and
-    ``nzeta`` default to the smallest unaliased grid, at least 32 (:func:`alfvex.continuum.grid_size`).
+    ``nzeta`` default to the smallest unaliased grid, at least 32 (:func:`alfvex.continuum.grid_size`); a grid that aliases the
+    harmonics raises ``ValueError``, as in :func:`alfvex.continuum.continuum_matrices`.
 
     ``finite_beta`` (restricted, experimental: no sound or full-MHD claim) adds the Hermitian parts of the ``J_par`` (kink)
     and pressure-curvature terms of ``delta W`` (see :func:`equilibrium_currents` and ``docs/theory.md``, section 4)::
@@ -112,7 +113,7 @@ def global_matrices(
     check_modes(geo, h, density)
     check(jnp.all((geo.s > 0) & (geo.s < 1)), "surfaces must lie strictly inside (0, 1)")
     h, project = parity_basis(geo, h, parity)
-    ntheta, nzeta = grid_size(harmonics, ntheta, nzeta, parity, geo.nfp)
+    ntheta, nzeta = grid_size(harmonics, ntheta, nzeta, parity, geo.nfp, strict=True)
     period = field_period(geo, nzeta)
     F, G = _global_matrices(geo, surface_grid(geo, ntheta, nzeta, period), h, density, finite_beta, period)
     if (guard := fact_guard(geo)) is not None:
@@ -488,12 +489,15 @@ def frequency_hz(
     The stable frequency is 0 if the mean ``omega^2 <= 0``; ``growth=True`` returns ``sqrt(-mean omega^2)`` (1/s)
     instead. Both have finite gradients. With a target the result is NaN unless the solve converged to ``tol``.
     ``options`` are ``count``, ``iters`` and ``tol`` for the targeted solve, ``parity`` (as in :func:`eigenmodes`) and the
-    grid sizes.
+    grid sizes. ``0 <= start < stop`` and, with a target, ``stop <= count``, else ``ValueError``.
     """
     check(target_hz is None or (jnp.isfinite(target_hz) & (target_hz > 0)), "target_hz must be finite and positive")
     solver, grid = split_solver(options)
     parity = grid.pop("parity", None)
     blocks = spectral_blocks(geo, harmonics, parity)
+    size = len(geo.s) * sum(len(b.harmonics) for b in blocks)  # eigenvalues of the dense solve
+    size, what = (size, "unknowns") if target_hz is None else (min(size, solver.get("count", 8)), "selected modes (count)")
+    check(0 <= start < stop <= size, f"need 0 <= start < stop <= {size}, the number of {what}; got start={start}, stop={stop}")
     if len(blocks) == 1:  # one pencil: the cluster mean keeps exact first derivatives through crossings inside it
         F, G = global_matrices(geo, blocks[0].harmonics, density, parity=blocks[0].parity, **grid)
         if target_hz is None:

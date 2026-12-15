@@ -252,6 +252,79 @@ def test_a_mapping_case_may_give_a_tuple_where_a_list_is_expected():
     assert alfvex.load({"geometry": {"surfaces": (0.9,)}})["geometry"]["surfaces"] == [0.9]
 
 
+def test_mode_record_round_trip_and_time_sign(tmp_path):
+    """A record written and read back gives the potential of the modes, read in the +omega t convention of an orbit code by either
+    exact map (harmonic (-m, -n) with conj(x), or (m, n) with -omega), with the phase velocity of the ALFVEX mode."""
+    s = (jnp.arange(60) + 0.5) / 60
+    geo = alfvex.circular_torus(s=s, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1)
+    h, rho, grid = alfvex.mode_family(6, 13, 9), alfvex.mass_density(2e19, 1.00727647), dict(ntheta=16, nzeta=4)
+    modes = alfvex.eigenmodes(geo, h, rho, target_hz=6.46e4, count=3, **grid)
+    alfvex.mode_record(geo, h, rho, modes, tmp_path / "modes.npz", **grid)
+    r = dict(np.load(tmp_path / "modes.npz"))
+    assert str(r["convention"]) == alfvex.io.CONVENTION and str(r["kind"]) == "travelling"
+    y = np.asarray(modes.structures)
+    rng = np.random.default_rng(0)
+    k, th, ze, t = rng.integers(0, 60, 8), *rng.uniform(0, 2 * np.pi, (2, 8)), rng.uniform(0, 1e-4, 8)
+    for i in range(3):
+        w, x = r["omega"][i], r["x"][i][k]  # (points, harmonics)
+        phase = lambda m, n, sign, w=w: np.exp(1j * (m * th[:, None] - n * ze[:, None] + sign * w * t[:, None]))  # noqa: E731
+        ours = np.real(np.sum(x * phase(r["m"], r["n"], -1), 1))
+        mirrored = np.imag(np.sum(1j * np.conj(x) * phase(-r["m"], -r["n"], 1), 1))
+        signed = np.imag(np.sum(1j * x * np.exp(1j * (r["m"] * th[:, None] - r["n"] * ze[:, None] - w * t[:, None])), 1))
+        np.testing.assert_allclose([mirrored, signed], [ours, ours], atol=1e-12)
+        # alpha (delta A = alpha B, E_par = 0) and delta B^s ~ G d_theta alpha - I d_zeta alpha, from ALFVEX's -i omega and the
+        # orbit code's +i omega with map (-m, -n), i conj(x): alpha_h = (m iota - n) phi_h / (omega (G + iota I)) here
+        iota, G, I = (np.asarray(getattr(geo, a))[k][:, None] for a in ("iota", "G", "I"))  # noqa: E741
+        for d in (0, 1, 2):  # alpha, d_theta alpha, d_zeta alpha
+            dm = lambda m, n, d=d: (1, 1j * m, -1j * n)[d]  # noqa: E731
+            a_ours = np.real(np.sum(dm(r["m"], r["n"]) * (r["m"] * iota - r["n"]) * x * phase(r["m"], r["n"], -1), 1))
+            m_e, n_e = -r["m"], -r["n"]
+            a_code = np.imag(np.sum(dm(m_e, n_e) * (n_e - m_e * iota) * 1j * np.conj(x) * phase(m_e, n_e, 1), 1))
+            np.testing.assert_allclose(a_code / (w * (G + iota * I))[:, 0], a_ours / (w * (G + iota * I))[:, 0], atol=1e-12)
+        ratio = np.sum(y[i][k] * phase(r["m"], r["n"], -1), 1) / np.sum(x * phase(r["m"], r["n"], -1), 1)
+        np.testing.assert_allclose(ratio, ratio[0], rtol=1e-10)  # the same mode up to one complex factor
+    # an n = 0 family of a symmetric torus solves in cosine and sine sectors (standing waves): refused for now
+    standing = alfvex.eigenmodes(geo, alfvex.mode_family(0, 3, 1), rho, target_hz=2e4, count=2, **grid)
+    with pytest.raises(ValueError, match="travelling modes only"):
+        alfvex.mode_record(geo, alfvex.mode_family(0, 3, 1), rho, standing, **grid)
+    for bad, match in ((modes._replace(omega2=-modes.omega2), "omega"), (modes._replace(structures=0 * modes.structures), "nonzero")):
+        with pytest.raises(ValueError, match=match):
+            alfvex.mode_record(geo, h, rho, bad, **grid)
+
+
+def _itpa_record():
+    s = (jnp.arange(60) + 0.5) / 60
+    geo = alfvex.circular_torus(s=s, major_radius=10.0, minor_radius=1.0, B0=3.0, iota=1 / (1.71 + 0.16 * s), epsilon_B=0.1)
+    h, rho, grid = alfvex.mode_family(6, 13, 9), alfvex.mass_density(2e19, 1.00727647), dict(ntheta=16, nzeta=4)
+    modes = alfvex.eigenmodes(geo, h, rho, target_hz=6.46e4, count=3, **grid)
+    return geo, modes, alfvex.mode_record(geo, h, rho, modes, **grid)
+
+
+def test_mode_record_energy_is_the_time_averaged_flow_energy_at_one_volt():
+    """``energy = (1/4) int rho |grad phi_c|^2 / B^2 dV`` at max |x| = 1 V. ALFVEX's structures y satisfy ``y^H G y = 1`` with
+    ``G = mu0 <rho |grad phi|^2 / B^2>`` (angle mean, so the volume integral is (2 pi)^2 times it), hence ``energy * max|y|^2 =
+    pi^2 / mu0``."""
+    _, modes, r = _itpa_record()
+    big = np.abs(np.asarray(modes.structures)).reshape(3, -1).max(1)
+    np.testing.assert_allclose(r["energy"] * big**2, np.pi**2 / MU0, rtol=1e-10)
+
+
+def test_mode_record_alpha_makes_e_parallel_vanish():
+    """With ``phi`` and ``alpha`` of the record, ``E_par B (G + iota I) / B^2 = -(iota d_theta + d_zeta) phi - (G + iota I) d_t alpha``
+    vanishes, checked by central differences in the angles and in time (so alpha is in phase with phi harmonic by harmonic)."""
+    geo, _, r = _itpa_record()
+    iota, D = (np.asarray(a)[20] for a in (geo.iota, geo.G + geo.iota * geo.I))
+    x, w, m, n = r["x"][0][20], r["omega"][0], r["m"], r["n"]
+    phi = lambda th, ze, t: np.real(np.sum(x * np.exp(1j * (m * th - n * ze - w * t))))  # noqa: E731
+    alpha = lambda th, ze, t: np.real(np.sum((m * iota - n) * x / (w * D) * np.exp(1j * (m * th - n * ze - w * t))))  # noqa: E731
+    d, dt = 1e-5, 1e-5 / w
+    for th, ze, t in ((0.3, 1.1, 0.0), (2.0, 4.0, 3e-6), (5.5, 0.2, 7e-6)):
+        bend = iota * (phi(th + d, ze, t) - phi(th - d, ze, t)) / (2 * d) + (phi(th, ze + d, t) - phi(th, ze - d, t)) / (2 * d)
+        ind = D * (alpha(th, ze, t + dt) - alpha(th, ze, t - dt)) / (2 * dt)
+        assert abs(bend + ind) < 1e-8 * np.abs(x).sum() * np.abs(m * iota - n).max()
+        assert abs(bend) > 1e-3 * np.abs(x).sum()  # not trivially zero
+
+
 def test_inputs_rejected_by_frequency_hz_fast_ions_and_the_toml_target():
     """Accepted before: a negative or NaN target_hz in frequency_hz (squared into a positive target), a negative fast-ion density,
     a birth width that turns the Gauss-Hermite normalisation NaN, and a negative target_khz (read as "every mode")."""
