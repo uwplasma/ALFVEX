@@ -135,7 +135,7 @@ def enable_cache(path: str | Path | None = None) -> str:
     """Persist JAX compilations on disk (``~/.cache/alfvex/jax`` by default) so a later process skips them; returns the directory.
 
     A cache directory the user already set (``jax_compilation_cache_dir`` or ``JAX_COMPILATION_CACHE_DIR``) is kept unless ``path``
-    is given. Not called at import: ``alfvex run`` and the examples call it.
+    is given. Not called at import: ``alfvex run`` calls it unless ``--no-cache`` is given.
     """
     current = jax.config.jax_compilation_cache_dir
     if path is None and current:
