@@ -207,6 +207,19 @@ def test_mass_density_is_in_atomic_mass_units():
     assert float(alfvex.mass_density(1e19, 2.01410178)) == pytest.approx(1e19 * 2.01410178 * 1.66053906660e-27, rel=1e-12)
 
 
+def test_float32_is_refused():
+    """With jax_enable_x64 turned off after import, the continuum failed with a TypeError and a targeted solve ran in float32
+    to an unconverged status (residual 1.5e-8 against tol 1e-10)."""
+    geo, h = alfvex.circular_torus(), alfvex.mode_family(1, 3)
+    jax.config.update("jax_enable_x64", False)
+    try:
+        for solve in (alfvex.continuum, lambda *a: alfvex.eigenmodes(*a, target_hz=1e5, count=2)):
+            with pytest.raises(ValueError, match="float64"):
+                solve(geo, h, 3.4e-8)
+    finally:
+        jax.config.update("jax_enable_x64", True)
+
+
 def test_generalized_eigh_matches_explicit_inverse_and_residual():
     rng = np.random.default_rng(1)
     a, b = (rng.normal(size=(3, 9, 9)) + 1j * rng.normal(size=(3, 9, 9)) for _ in range(2))
