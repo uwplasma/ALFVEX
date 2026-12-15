@@ -133,7 +133,16 @@ $\langle f\,e^{i(\Delta m\,\theta - \Delta n\,\zeta)}\rangle$ for every pair of 
 $(-\Delta m, \Delta n)$, instead of building an $H\times H\times N_\theta\times N_\zeta$ tensor. This is exact for band-limited
 integrands (a test checks 32 × 32 against 64 × 64 to 1e-9) and needs $N_\theta > 2\max|\Delta m|$ and $N_\zeta > 2\max|\Delta n|$, since a coarser
 grid aliases $\Delta m$ with $\Delta m - N_\theta$; the function raises `ValueError` when it does not. It also requires a positive density and
-$G + \iota I \ne 0$. Both matrices are then symmetrized. {func}`alfvex.continuum` solves each surface with a Cholesky
+$G + \iota I \ne 0$. Both matrices are then symmetrized.
+
+**Symmetry.** A {class}`alfvex.Geometry` carries three static facts, computed from its arrays when they are concrete:
+`stellsym` (every asymmetric harmonic below `FACT_TOL = 1e-9` of the largest of its symmetric table), `axisymmetric` (every
+$n \ne 0$ harmonic of $|B|$, $R$, $Z$ below 1e-9 of the largest) and `nfp_periodic` (every toroidal number a multiple of
+$N_\mathrm{fp}$). Under `jax.jit` traced arrays cannot show them; a constructor may state them, and a stated fact that the traced
+arrays break turns the results into NaN. With `stellsym`, $(\theta, \zeta) \to (-\theta, -\zeta)$ commutes with the operators: their
+matrices on $e^{i(m\theta - n\zeta)}$ are real and are solved in real arithmetic, and a self-conjugate family splits exactly
+into a cosine and a sine sector (`parity = 1`, STELLGAP's basis, and `-1`, AE3D's). With `nfp_periodic` and $N_\zeta$ a multiple of
+$N_\mathrm{fp}$, the angle averages run over one field period, since only $\Delta n$ that are multiples of $N_\mathrm{fp}$ survive. {func}`alfvex.continuum` solves each surface with a Cholesky
 reduction, $L = \mathrm{chol}(M)$, $L^{-1}KL^{-\dagger}y = \omega^2y$, and
 returns $f = \sqrt{\max(\omega^2,0)}/2\pi$ sorted on each surface.
 
@@ -795,10 +804,14 @@ C_{jk} = \sum_hC_{h,jk},\quad v_{jk} = \frac{\omega}{|j\iota - k|\,\hat\omega_\z
 $$ (gamma-zow)
 
 $\hat\omega_\zeta = \omega_\zeta/v$ ($Q_{jk}F$ with $F$ the distribution times the density). Numerics: Gauss–Legendre (`nodes = 32`) in
-$\lambda$ up to $(1 - \texttt{boundary})/B_\max$ (the exact sample maximum, so duplicated
-toroidal samples change nothing), the
+$\lambda$ up to $(1 - \texttt{boundary})/B_\max$, the
 `ntheta` × `nzeta` Boozer grid of {func}`alfvex.surface_grid`, central
-differences in $s$, the trapezoidal rule in $s$ with $\phi = 0$ at the ends.
+differences in $s$, the trapezoidal rule in $s$ with $\phi = 0$ at the ends. $B_\max$ is the maximum of $|B|$ on each surface:
+Newton on the Fourier series of $|B|$ from the largest grid sample, along the directions of negative curvature only, so
+duplicated toroidal samples change nothing and the value does not depend on the grid. It is a maximum, so it is not
+differentiable where two local maxima of $|B|$ exchange the global maximum. There the rates have a kink and their derivative is
+one-sided, and a finite difference across the exchange mixes two slopes. Quasi-axisymmetric fields come close to such ties
+between toroidally separated maxima.
 There is no artificial broadening, so $\gamma$ is smooth in the geometry, the
 mode, $\omega$ and the distribution. In an axisymmetric geometry with
 `helical = 0` one toroidal grid point (`nzeta = 1`) is exact.
