@@ -236,13 +236,16 @@ def pair_rates(
 
     A mode and its nearest mode of the other sector, when each is the other's nearest, are one 2 x 2 problem
     ``dc/dt = (diag(-i omega) + Gamma) c`` in one wave energy. ``Gamma_aa`` is the standing-wave rate of ``a``, and
-    ``|Gamma_ab|^2`` comes from the rates of the two-sign waves ``S(a) + S(b)`` and ``S(a) + i S(b)`` at the mean frequency,
-    ``S(x) = (x / 2, conj(x) / 2)`` on ``(m, n)`` and ``(-m, -n)`` (the modes are orthogonal and of equal energy). The rates
+    ``Gamma_ab`` comes by polarization from the rates of the two-sign waves at the mean frequency, ``Re = (rate(S(a) + S(b))
+    - rate(S(a) - S(b))) / 2`` and ``Im`` likewise with ``i S(b)``, ``S(x) = (x / 2, conj(x) / 2)`` on ``(m, n)`` and
+    ``(-m, -n)`` (the modes are orthogonal and of equal energy): it is odd in the sign of either mode, so the rates do not
+    depend on the signs the eigensolver returns. Each pair costs four such rates, at its lower index. The rates
     are the real parts of its eigenvalues, ``mean +- Re sqrt((Gamma_aa - Gamma_bb - i (omega_a - omega_b))^2 / 4 +
     |Gamma_ab|^2)``, reported as a set: an eigenvalue belongs to the pair, not to one of its modes (with ``Gamma_aa = Gamma_bb``,
     as in a tokamak, no rule can assign it). Far apart in frequency they are the diagonal rates; degenerate, the rates of the two
     travelling waves. A mode without such a partner keeps its own rate. At the exceptional point (zero discriminant) the rates
-    are continuous and their derivative is not finite; an optimizer takes ``top``, ``lambda_max(Gamma) = mean +
+    are continuous and their derivative is not finite (exactly at zero it is taken as that of the mean, the zero subgradient of
+    the square root); an optimizer takes ``top``, ``lambda_max(Gamma) = mean +
     sqrt((Gamma_aa - Gamma_bb)^2 / 4 + |Gamma_ab|^2)``, an upper bound of the pair's energy growth rate, and ``trace``: the trace
     is smooth, ``top`` is smooth through the exceptional point and Lipschitz where the projected matrix is degenerate
     (``Gamma_aa = Gamma_bb``, ``Gamma_ab = 0``), with a zero subgradient there (plan 8.9: eigenvalues of a projected physical
@@ -254,14 +257,26 @@ def pair_rates(
     index = jnp.arange(len(w))
     paired = (jnp.argmin(gap, 1)[jnp.argmin(gap, 1)] == index) & jnp.isfinite(gap.min(1))
     j = jnp.where(paired, jnp.argmin(gap, 1), index)
-    out = []
+    first = paired & (index < j)  # a pair is evaluated at its lower index only; the other entries are not used
+
+    def coupling(a: jax.Array, b: jax.Array, om: jax.Array) -> tuple[jax.Array, jax.Array]:  # (Re, Im) Gamma_ab, polarization
+        two = lambda c: rate(om, (a + c * b) / 2, (jnp.conj(a) + c * jnp.conj(b)) / 2)  # noqa: E731
+        return (two(1) - two(-1)) / 2, (two(1j) - two(-1j)) / 2
+
+    try:  # pairs known on the host (eager, also under grad): skip the other entries; traced (jit, vmap): lax.cond
+        need = [bool(f) for f in first]
+    except jax.errors.ConcretizationTypeError:
+        need = None
+    out, zero = [], jnp.zeros_like(own[0])
     for i in range(len(w)):
-        a, b, mid, mean = phi[i], phi[j[i]], (w[i] + w[j[i]]) / 2, (own[i] + own[j[i]]) / 2
-        real = rate(mid, (a + b) / 2, jnp.conj(a + b) / 2) - mean
-        imag = rate(mid, (a + 1j * b) / 2, (jnp.conj(a) + 1j * jnp.conj(b)) / 2) - mean
-        coupling = real**2 + imag**2
-        disc = ((own[i] - own[j[i]]) - 1j * (w[i] - w[j[i]])) ** 2 / 4 + coupling
-        root = jnp.real(jnp.sqrt(jnp.where(paired[i], disc, 1.0)))  # unpaired: disc is 0 and masked below; sqrt' would be inf
+        a, b, mid, mean = phi[i], jnp.where(first[i], phi[j[i]], 0), (w[i] + w[j[i]]) / 2, (own[i] + own[j[i]]) / 2
+        if need is None:  # b = 0 off the first entries: b = a (unpaired) would make a - b a zero mode, 0/0, where both run (vmap)
+            real, imag = jax.lax.cond(first[i], coupling, lambda *_: (zero, zero), a, b, mid)
+        else:
+            real, imag = coupling(a, b, mid) if need[i] else (zero, zero)
+        disc = ((own[i] - own[j[i]]) - 1j * (w[i] - w[j[i]])) ** 2 / 4 + real**2 + imag**2
+        ok = first[i] & (disc != 0)  # elsewhere sqrt' is inf (an unused entry, or disc = 0): zero subgradient, as in _top
+        root = jnp.where(ok, jnp.real(jnp.sqrt(jnp.where(ok, disc, 1.0))), 0.0)
         values = (mean + root, mean - root, _top(own[i], own[j[i]], real, imag), 2 * mean)
         out.append([jnp.where(paired[i], v, own[i]) for v in values])
     larger, smaller, top, trace = (jnp.stack(v) for v in zip(*out, strict=True))
