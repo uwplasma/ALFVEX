@@ -94,7 +94,7 @@ where the Boozer embedding gives less than 1e-5. The CTOK TAE does not depend on
 
 The paper follows one radially global mode at 30.309 kHz in a gap of the continuum. At AE3D's own settings (49 nodes, 162
 harmonics) the Rayleigh quotient of that eigenvector in ALFVEX's operator is 5.1% below its AE3D eigenvalue, and it is spread over
-many ALFVEX modes with a largest overlap of 0.18 at 27.61 kHz. At 24 to 64 harmonics the energy is within 2%. The gap band as a
+many ALFVEX modes with a largest overlap of 0.19 at 27.62 kHz. At 24 to 64 harmonics the energy is within 2%. The gap band as a
 whole matches: 18 to 22 radially extended modes against AE3D's 20, in 28.4 to 34.9 kHz against 28.6 to 33.2 kHz. The mode-by-mode
 eigenvectors are ill-conditioned in this near-degenerate band, since ALFVEX's own band subspace moves by 36 to 45% under refinement.
 A separate assembly of the same weak form, built by E. Lascas Neto, gave 27.57 kHz with physical shear indices and 30.30 kHz with a

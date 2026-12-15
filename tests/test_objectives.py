@@ -59,6 +59,26 @@ def test_uniform_field_modes_are_all_continuum_like():
     assert r.shift.max() < 0.01 and r.overlap.min() > 0.95  # refinement alone does not tell them apart at this resolution
 
 
+def test_classification_takes_a_density_profile_and_the_parity_of_its_solve(monkeypatch):
+    """A density profile on geo.s raised (it was passed to the node grids unchanged), and the continuum check ignored ``parity``,
+    so a sector mode was measured against the branches of both sectors."""
+    geo = alfvex.circular_torus(s=(jnp.arange(40) + 0.5) / 40, iota=0.3 + 0.3 * (jnp.arange(40) + 0.5) / 40)
+    h, rho, opts = jnp.array([[1.0, 1.0]]), alfvex.mass_density(1e19, 2.0), dict(nodes=40, count=6, ntheta=8, nzeta=4)
+    flat = classify_modes(geo, h, rho * jnp.ones(40), **opts)
+    np.testing.assert_allclose(flat.frequency_hz, classify_modes(geo, h, rho, **opts).frequency_hz, rtol=1e-12)
+    # a varying profile reaches both node grids: f ~ rho^(-1/2), so the frequencies lie between those of its extremes
+    lo, hi = (classify_modes(geo, h, r, **opts).frequency_hz for r in (4 * rho, rho))
+    f = classify_modes(geo, h, rho * (1 + 3 * geo.s), **opts).frequency_hz
+    assert np.all((lo < f) & (f < hi))
+    with pytest.raises(ValueError, match="density"):
+        classify_modes(geo, h, rho * jnp.ones(39), **opts)
+    seen = []
+    real = alfvex.objectives.continuum
+    monkeypatch.setattr(alfvex.objectives, "continuum", lambda *a, **k: seen.append(k.get("parity")) or real(*a, **k))
+    classify_modes(geo, h, rho, parity="single", **opts)
+    assert seen == ["single"]
+
+
 def test_dense_frequencies_of_every_mode_are_not_rejected():
     """Without a target, ``mode_count`` equal to the number of modes read ``lam[mode_count]`` clamped to the last value: a zero
     gap, so every frequency came back NaN."""
@@ -121,9 +141,9 @@ def test_cluster_drive_risk_has_the_finite_difference_derivative_near_the_except
         bmnc=pad(g.bmnc, 0.3 * g.bmnc[:, 1]),
         **{k: pad(getattr(g, k), 0 * s) for k in ("rmnc", "zmns", "gmnc")},
     )
-    d = Design("", (), (), alfvex.mode_family(1, 6, 0), RHO, 16, dict(ntheta=16, nzeta=8, target_hz=65e3, count=2))
+    d = Design("", (), (), alfvex.mode_family(1, 6, 0), RHO, 16, dict(ntheta=32, nzeta=8, target_hz=65e3, count=2))
     ions = lambda c: alfvex.FastIons(density=c * 1e17 * jnp.exp(-8 * jnp.arange(1, 17) / 17), temperature_ev=200e3)  # noqa: E731
-    rates = lambda c, **k: alfvex.geometry_growth_rates(geo, d, ions(c), 2, nodes=16, ntheta=16, nzeta=8, **k)  # noqa: E731
+    rates = lambda c, **k: alfvex.geometry_growth_rates(geo, d, ions(c), 2, nodes=16, ntheta=32, nzeta=8, **k)  # noqa: E731
     f, one = alfvex.geometry_frequencies(geo, d, 2)[0], rates(1.0, cluster=True)
     np.testing.assert_allclose(one.sum(), rates(1.0).sum(), rtol=1e-12)  # sets of the same pair: equal traces
     c = 2 * np.pi * abs(float(f[1] - f[0])) / float(one[0] - one[1])  # c*
@@ -294,3 +314,19 @@ def test_summary_rejections_and_sound(tmp_path, monkeypatch):
     assert out["sound"] and any(g["type"] == "BAE" for g in out["gaps"])
     assert out["mode"] is None or out["gaps"][out["mode"]["gap"]]["type"] != "BAE"
     assert alfvex.plot_summary(out, tmp_path / "sound.png").exists()
+
+
+def test_summary_finds_a_gap_listed_through_a_conjugate_row():
+    """The TAE of (1, 1) and (0, 1) at iota = 2, listed once as (0, 1) and once as its conjugate (0, -1): the listed branches then
+    have k_par of the same sign, and the gap was dropped. Both listings now give the same TAE."""
+    s = (jnp.arange(48) + 0.5) / 48
+    geo = alfvex.circular_torus(s=s, iota=1.8 + 0.4 * s, epsilon_B=0.1)
+    rho = alfvex.mass_density(1e19, 2.0)
+    found = []
+    for rows in ([[1, 1], [2, 1], [0, 1]], [[1, 1], [2, 1], [0, -1]]):
+        tae = [g for g in alfvex.summary(geo, np.array(rows, float), rho, ntheta=16, nzeta=4)["gaps"] if g["type"] == "TAE"]
+        assert len(tae) == 1
+        found.append(tae[0])
+    direct, mirrored = found
+    assert not direct["conjugate"] and mirrored["conjugate"] and mirrored["harmonics"] == [[1, 1], [0, -1]]
+    assert mirrored["center_khz"] == pytest.approx(direct["center_khz"], rel=1e-9) and mirrored["s"] == direct["s"]

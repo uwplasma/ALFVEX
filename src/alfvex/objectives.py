@@ -123,7 +123,8 @@ def classify_modes(
 
     ``geo`` is interpolated onto ``nodes`` uniform FE nodes ``k / (nodes + 1)`` and onto the nested ``2 nodes + 1`` of the
     refined grid, and both are solved (``options`` go to :func:`alfvex.eigenmodes`: ``target_hz``, ``iters``, ``ntheta``,
-    ``nzeta``). A mode is **isolated** if and only if
+    ``nzeta``, ``parity``, which the continuum check uses too). A ``density`` profile on ``geo.s`` is interpolated onto the nodes.
+    A mode is **isolated** if and only if
 
     * both solves converged;
     * refinement: its frequency moves by less than ``shift_tol`` (relative) to its best match among the refined modes and
@@ -137,7 +138,10 @@ def classify_modes(
     A gap mode may carry a weak resonant tail (the CTOK TAE does), so ``localization`` is reported but not tested. The
     result serves selection and reporting and is not differentiable.
     """
-    solve = lambda n, k: eigenmodes(_nodes(geo, n), harmonics, density, count=k, **options)  # noqa: E731
+    rho = jnp.asarray(density, dtype=float)  # a profile on geo.s goes to the nodes, held constant beyond its ends
+    check(rho.ndim == 0 or rho.shape == geo.s.shape, "density must be a scalar or have one value per surface")
+    at = lambda g: rho if rho.ndim == 0 else jnp.interp(g.s, geo.s, rho)  # noqa: E731
+    solve = lambda n, k: eigenmodes((g := _nodes(geo, n)), harmonics, at(g), count=k, **options)  # noqa: E731
     coarse, fine = solve(nodes, count), solve(2 * nodes + 1, 2 * count + 4)  # twice the nodes: twice the continuum modes per window
     n = 2 * nodes + 1
     f_c, f_f = (np.asarray(m.frequencies_hz) for m in (coarse, fine))
@@ -152,7 +156,8 @@ def classify_modes(
     f_b, y_b = f_f[best], y_f[best]
     peak = np.argmax((np.abs(y_b) ** 2).sum(-1), axis=1)
     fine_geo = _nodes(geo, n)
-    branches = np.asarray(continuum(fine_geo, harmonics, density, options.get("ntheta"), options.get("nzeta")))[peak]
+    grid = (options.get("ntheta"), options.get("nzeta"))
+    branches = np.asarray(continuum(fine_geo, harmonics, at(fine_geo), *grid, parity=options.get("parity")))[peak]
     lower = np.where(branches <= f_b[:, None], branches, 0.0).max(1)
     upper = np.where(branches >= f_b[:, None], branches, np.inf).min(1)
     margin = np.minimum(f_b - lower, upper - f_b) / np.maximum(f_b, 1e-30)
@@ -448,7 +453,11 @@ def summary(
     is searched for **local gaps**: avoided crossings of adjacent branches, each with a frequency band and the radial range
     ``s_range`` where that band is open. Each branch is labelled by its own dominant harmonic at the crossing, and a gap is
     kept only if the two harmonics cross there: ``k_par R = n - m iota`` of opposite signs and magnitudes within a factor
-    two (Spong et al. 2003), one gap per pair. Gaps are typed from the two harmonics:
+    two (Spong et al. 2003), one gap per pair. A listed row also stands for its conjugate ``(-m, -n)``: where the field couples
+    ``(m_a, n_a)`` to ``(-m_b, -n_b)`` (``n_a + n_b`` a multiple of ``nfp``, zero if axisymmetric), the crossing shows between
+    listed branches of the same sign, and the gap is typed from ``(m_a + m_b, n_a + n_b)`` (``conjugate`` is then true). A row
+    and its own conjugate are degenerate at every radius, so their splitting is not an avoided crossing and is not reported.
+    Gaps are typed from the two harmonics:
     TAE (``dm = 1``), EAE (``dm = 2``), NAE (``|dm| >= 3``), MAE (``dm = 0``), HAE (``dn != 0``), and BAE when either branch
     holds a tenth of its energy in the sound displacement (the sound continuum splits one Alfven harmonic).
     Gaps whose harmonics include the highest ``|m|`` of their family are truncation artefacts and dropped (the resonant
@@ -468,7 +477,7 @@ def summary(
 
     Returns ``harmonics``, density fields, ``alfven_khz`` (``v_A / 2 pi R_0`` on the innermost surface), ``window_khz``,
     ``gaps`` (``center_khz``, ``width_khz``, ``low_khz``, ``high_khz``, ``s``, ``s_range``, ``iota``, ``type``,
-    ``harmonics``, ``family``), ``mode`` (``frequency_khz``, ``peak_s``, ``support``, ``family``, ``gap``, ``converged``,
+    ``harmonics``, ``family``, ``conjugate``), ``mode`` (``frequency_khz``, ``peak_s``, ``support``, ``family``, ``gap``, ``converged``,
     ``residual``, ``structure`` (phase-aligned, real, shape ``(surfaces, family harmonics)``), ``harmonics``,
     ``cross_section`` (``R``, ``Z``, ``phi`` at ``zeta = 0``)), ``mode_reason``, ``family`` (the index drawn by
     :func:`alfvex.plot.plot_summary`) and ``profiles`` (``s``, ``iota``, ``families``: ``harmonics``, ``continuum_khz``,
@@ -484,7 +493,7 @@ def summary(
     f_alfven = B0 / np.sqrt(4e-7 * np.pi * float(np.ravel(rho)[0])) / (2 * np.pi * R0) / 1e3
     edge_i = max(1, int(np.ceil(edge * len(s))))
     window = (0.0, max(2, geometry.nfp) * f_alfven) if window is None else window
-    families, gaps = [], []
+    families, gaps, axisym = [], [], axisymmetric(geometry)
     for fi, rows in enumerate(mode_families(geometry, h)):
         hf, H = h[rows], len(rows)
         spectra = [_spectrum(geometry, hf, rho, None, grid)]  # gaps and crossings of the shear-Alfven modes
@@ -509,8 +518,12 @@ def summary(
                 if sound != bool(with_sound) or (not sound and (ua == ub or mmax in (abs(ma), abs(mb)))):
                     continue
                 ka, kb = na - ma * iota[i], nb - mb * iota[i]  # k_par R of the two branches
-                if not sound and (ka * kb >= 0 or not 0.5 <= abs(ka / kb) <= 2):
+                # a listed row stands for (m, n) and (-m, -n) together; where the field couples (ma, na) to (-mb, -nb) (na + nb
+                # a multiple of nfp, or zero when axisymmetric), the crossing is between same-sign listed k_par
+                conj = not sound and ka * kb > 0 and (na + nb == 0 if axisym else (na + nb) % geometry.nfp == 0)
+                if not sound and ((ka * kb >= 0 and not conj) or not 0.5 <= abs(ka / kb) <= 2):
                     continue  # not two counter-propagating branches meeting: sorted neighbours, no crossing
+                dm, dn = (ma + mb, na + nb) if conj else (ma - mb, na - nb)
                 if center < 0.05 * f_alfven or high - low < 0.01 * f_alfven or not window[0] <= center <= window[1]:
                     continue
                 gaps.append(
@@ -522,8 +535,9 @@ def summary(
                         s=float(s[i]),
                         s_range=[float(s[a]), float(s[b])],
                         iota=float(iota[i]),
-                        type=_gap_type(int(abs(ma - mb)), round(abs(na - nb) / geometry.nfp), sound),
+                        type=_gap_type(int(abs(dm)), round(abs(dn) / geometry.nfp), sound),
                         harmonics=[[int(ma), int(na)], [int(mb), int(nb)]],
+                        conjugate=conj,
                         family=fi,
                     )
                 )

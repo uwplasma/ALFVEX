@@ -20,10 +20,10 @@ import knyazev_ref as kr  # noqa: E402
 RESEARCH = False  # True: eight resolutions, the sine-sector continuum error and the subspace-containment table
 ARCHIVE = None  # path of Knyazev_JPP2026.zip: rebuild the fixture and print the SHA-256 values for tests/data/PROVENANCE.md (RESEARCH only)
 OUTPUT = "knyazev_qa.png"  # figure file; docs/_static/knyazev_qa.png is the research one
-CONFIGS = [  # (radial nodes, harmonics, theta grid, zeta grid)
-    (49, 24, 48, 32),
-    (49, 40, 48, 32),
-    *((49, 64, 48, 32), (49, 64, 64, 48), (49, 96, 48, 32), (49, 162, 48, 32), (24, 40, 48, 32), (99, 40, 48, 32)) * RESEARCH,
+CONFIGS = [  # (radial nodes, harmonics, theta grid, zeta grid): the smallest unaliased grids of the sine sector (m + m' <= 52)
+    (49, 24, 106, 50),
+    (49, 40, 106, 50),
+    *((49, 64, 106, 50), (49, 64, 128, 64), (49, 96, 106, 58), (49, 162, 106, 66), (24, 40, 106, 50), (99, 40, 106, 50)) * RESEARCH,
 ]
 PR9_KHZ = {"ALFVEX, physical indices": 27.57, "public AE3D formulas": 30.30}  # PR #9 diagnostic reconstruction (not rerun here)
 
@@ -57,18 +57,18 @@ for cfg in CONFIGS:
     runs[cfg] = r._replace(F=None, y=r.y if cfg[1] < 162 else None, G=r.G if cfg[1] < 162 else None)
 
 if RESEARCH:
-    base = runs[(49, 64, 48, 32)]
+    base = runs[(49, 64, 106, 50)]
     for name, small, ref in (
-        ("grid 48x32 vs 64x48", base, runs[(49, 64, 64, 48)]),
-        ("harmonics 40 vs 64", runs[(49, 40, 48, 32)], base),
-        ("harmonics 64 vs 96", base, runs[(49, 96, 48, 32)]),
-        ("nodes 24 vs 49", runs[(24, 40, 48, 32)], runs[(49, 40, 48, 32)]),
-        ("nodes 49 vs 99", runs[(49, 40, 48, 32)], runs[(99, 40, 48, 32)]),
+        ("grid 106x50 vs 128x64", base, runs[(49, 64, 128, 64)]),
+        ("harmonics 40 vs 64", runs[(49, 40, 106, 50)], base),
+        ("harmonics 64 vs 96", base, runs[(49, 96, 106, 58)]),
+        ("nodes 24 vs 49", runs[(24, 40, 106, 50)], runs[(49, 40, 106, 50)]),
+        ("nodes 49 vs 99", runs[(49, 40, 106, 50)], runs[(99, 40, 106, 50)]),
     ):
         cos = kr.contained(small, ref, fx)
         print(f"ALFVEX band subspace in itself, {name}: {(cos**2).sum() / small.band.sum():.2f} (smallest cosine {cos.min():.2f})")
 
-main = [k for k in CONFIGS if k[0] == 49 and k[2] == 48]  # the 48 x 32 grid at 49 nodes, ordered by harmonics
+main = [k for k in CONFIGS if k[0] == 49 and k[2] == 106]  # the 106 x 50 grid at 49 nodes, ordered by harmonics
 best = max((k for k in main if k[1] <= 96), key=lambda k: k[1])
 fig, ax = plt.subplots(1, 3, figsize=(11, 3.4), constrained_layout=True)
 sg_s, sg = fx["sg_s"] - 0.02, fx["sg_khz"].astype(float)
