@@ -746,6 +746,27 @@ def test_frequency_slice_must_lie_inside_the_solved_modes():
         assert np.isfinite(f(0, 3, target_hz=6.46e4, count=3)) and np.isfinite(f(size - 1, size))
 
 
+def test_an_unconverged_block_rejects_the_merged_vector_tangents_too(monkeypatch):
+    """n = 0 solves as two blocks (cosine and sine sectors). When one block reports an unconverged solve, the merged value
+    tangent was NaN but the merged structure tangent stayed finite."""
+    h, rho = alfvex.mode_family(0, 3, 1), alfvex.mass_density(2e19, 1.00727647)
+    norms = lambda r: (lambda m: (m.omega2[0], jnp.sum(jnp.abs(m.structures) ** 2)))(  # noqa: E731
+        alfvex.eigenmodes(konies(24), h, r, target_hz=1.3e5, count=1, ntheta=16, nzeta=4)
+    )
+    tangents = jax.jvp(norms, (rho,), (rho,))[1]
+    assert np.isfinite(tangents).all()  # both blocks converged
+    real, calls = alfvex.eigen.targeted_eigenpairs, []
+
+    def second_unconverged(*args, **kwargs):
+        lam, y, status = real(*args, **kwargs)
+        calls.append(1)
+        return lam, y, status._replace(converged=status.converged & (len(calls) != 2))
+
+    monkeypatch.setattr(alfvex.eigen, "targeted_eigenpairs", second_unconverged)
+    (w, y), (dw, dy) = jax.jvp(norms, (rho,), (rho,))
+    assert np.isfinite(w) and np.isfinite(y) and np.isnan(dw) and np.isnan(dy)
+
+
 def test_split_solver_and_selection():
     solver, grid = alfvex.eigen.split_solver({"count": 4, "tol": 1e-8, "ntheta": 16, "finite_beta": True})
     assert solver == {"count": 4, "tol": 1e-8} and grid == {"ntheta": 16, "finite_beta": True}

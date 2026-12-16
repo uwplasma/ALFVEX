@@ -427,10 +427,11 @@ def solve(
         gap,
         merged(lambda t: t.fallback, jnp.any),
     )
-    lam = lam[order]
-    if target is not None:
-        lam = _certified(lam, selected(status.converged, gap, lam))
-    return lam, jnp.concatenate([p[1] for p in parts])[order] if vectors else None, status
+    lam, x = lam[order], jnp.concatenate([p[1] for p in parts])[order] if vectors else None
+    if target is not None:  # a tie across blocks or one unconverged block: no tangent for the values or the vectors
+        ok = selected(status.converged, gap, lam)
+        lam, x = _certified(lam, ok), None if x is None else _certified(x, ok)
+    return lam, x, status
 
 
 def travelling(geo: Geometry, harmonics: Any, structures: Any, parity: Any = None) -> tuple[np.ndarray, jax.Array]:
@@ -491,6 +492,7 @@ def frequency_hz(
     ``options`` are ``count``, ``iters`` and ``tol`` for the targeted solve, ``parity`` (as in :func:`eigenmodes`) and the
     grid sizes. ``0 <= start < stop`` and, with a target, ``stop <= count``, else ``ValueError``.
     """
+    check(target_hz is None or (jnp.isfinite(target_hz) & (target_hz > 0)), "target_hz must be finite and positive")
     solver, grid = split_solver(options)
     parity = grid.pop("parity", None)
     blocks = spectral_blocks(geo, harmonics, parity)

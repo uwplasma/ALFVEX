@@ -79,6 +79,23 @@ def test_classification_takes_a_density_profile_and_the_parity_of_its_solve(monk
     assert seen == ["single"]
 
 
+def test_dense_frequencies_of_every_mode_are_not_rejected():
+    """Without a target, ``mode_count`` equal to the number of modes read ``lam[mode_count]`` clamped to the last value: a zero
+    gap, so every frequency came back NaN."""
+    geo = konies()
+    d = Design("", (), (), HARMONICS[:1], RHO, 4, dict(ntheta=16, nzeta=4))
+    f, status = alfvex.geometry_frequencies(geo, d, 4)
+    assert np.isfinite(f).all() and np.isinf(status.gap)
+    np.testing.assert_allclose(f[:3], alfvex.geometry_frequencies(geo, d, 3)[0], rtol=1e-12)
+    for bad in (0, 5):
+        with pytest.raises(ValueError, match="mode_count"):
+            alfvex.geometry_frequencies(geo, d, bad)
+    tangent = jax.tree_util.tree_map(lambda a: 1e-3 * a, geo)  # the tangents were NaN too
+    assert np.isfinite(jax.jvp(lambda g: alfvex.geometry_frequencies(g, d, 4)[0], (geo,), (tangent,))[1]).all()
+    with pytest.raises(ValueError, match="mode_count"):  # with a target, the modes solved are count
+        alfvex.geometry_frequencies(geo, Design("", (), (), HARMONICS, RHO, 24, {**OPTIONS, "count": 2}), 3)
+
+
 def test_selected_frequencies_carry_status_and_unconverged_solves_are_rejected():
     geo = konies()
     f, status = alfvex.geometry_frequencies(geo, design(), 3)

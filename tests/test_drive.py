@@ -463,6 +463,24 @@ def test_a_sector_pair_is_reported_as_a_set_with_smooth_cluster_quantities():
             assert ad == pytest.approx(fd, rel=1e-6)
 
 
+def test_an_unpaired_mode_has_the_gradient_of_its_own_rate():
+    """Two cosine-sector modes have no partner, so each keeps its own standing-wave rate, and so does its gradient. The pair
+    branch is still evaluated with the mode as its own partner, where the square root of the discriminant is at zero; at zero
+    fast-ion density (every rate 0) its infinite derivative times the masked zero gave a NaN gradient."""
+    from alfvex.drive import pair_rates
+
+    tok, h, opt = torus(), np.array([[10.0, 6.0], [11.0, 6.0]]), dict(helical=0, nzeta=32)
+    cos = alfvex.eigenmodes(tok, h, RHO, parity=1)
+    k = len(cos.omega2) // 2
+    w, x = jnp.sqrt(cos.omega2[k : k + 2]), cos.structures[k : k + 2]
+    ions = lambda c: alfvex.FastIons(density=c * 1e17 * jnp.exp(-8 * S40), temperature_ev=200e3)  # noqa: E731
+    run = lambda c: pair_rates(w, x, jnp.array([False, False]), tok, h, ions(c), RHO, **{**LOOSE, **opt})  # noqa: E731
+    own = lambda c: drive(tok, h, ions(c), phi=x[0], omega=w[0], standing=True, **opt)  # noqa: E731
+    assert run(1.0).partner.tolist() == [0, 1]
+    for c in (0.0, 1.0):
+        np.testing.assert_allclose(jax.grad(lambda c: run(c).rates[0])(c), jax.grad(own)(c), rtol=1e-10)
+
+
 # --- the kit case of the radial derivative (plan step 1.5): Koenies torus, n = 1e17 (1 - 0.65 s), two Gaussians at s = 1/4 ---
 
 ATOMIC_D = 2.01410178  # atomic deuterium mass (u): the plan's numbers of step 1.5 were measured with it
@@ -642,3 +660,49 @@ def test_zero_guard_mask_keeps_the_derivative_at_an_exact_rational_zero():
     f = lambda t: drive(helical_torus(0.5 + t + 0 * S40), ((1, 1), (2, 1)), helical=1, sidebands=2, ntheta=32, nzeta=16, guard=1e-3)  # noqa: E731
     h = 1e-8
     assert float(jax.grad(f)(0.0)) == pytest.approx(float((f(h) - f(-h)) / (2 * h)), rel=1e-5)
+
+
+def test_soft_bmax_is_smooth_across_a_swap_of_maxima_and_bounded():
+    """Two bumps of |B| exchange the global maximum at a = 0: the hard maximum has a slope jump there, so a central difference
+    across the swap misses both one-sided derivatives; the soft maximum (``softness``) is smooth, so AD matches the central
+    difference, and it lies within ``softness <|B|> ln(T Z)`` above the largest sample."""
+    from alfvex.drive import _soft_max
+
+    th, ze = np.meshgrid(np.linspace(0, 2 * np.pi, 32, endpoint=False), np.linspace(0, 2 * np.pi, 16, endpoint=False), indexing="ij")
+    bump = lambda z: np.exp(-((th - np.pi) ** 2 + (ze - z) ** 2) / 0.3)  # noqa: E731
+    B = lambda a: jnp.asarray(1.0 + (0.1 + a) * bump(0)[None] + (0.1 - a) * bump(np.pi)[None])  # noqa: E731
+    hard = lambda a: jnp.max(B(a))  # noqa: E731
+    h = 1e-4
+    assert abs((hard(h) - hard(-h)) / (2 * h)) < 0.5 * abs(jax.grad(hard)(h))  # the hard maximum kinks: slopes +1 and -1
+    for s in (1e-2, 1e-3):
+        soft = lambda a, s=s: _soft_max(B(a), s)[0]  # noqa: E731
+        assert float(jax.grad(soft)(0.0)) == pytest.approx(float((soft(h) - soft(-h)) / (2 * h)), rel=1e-5, abs=1e-6)
+        top, bound = float(jnp.max(B(0.0))), s * float(jnp.mean(B(0.0))) * np.log(B(0.0).size)
+        assert top <= float(soft(0.0)) <= top + bound
+    tok = torus()
+    rates = [drive(tok, ((10, 6), (11, 6)), helical=0, nzeta=1, softness=s) for s in (None, 1e-3)]
+    assert rates[1] == pytest.approx(rates[0], rel=0.05)  # a small bias in the passing boundary
+    for bad in (0.0, -1e-3, np.nan, np.inf):
+        with pytest.raises(ValueError, match="softness must be positive and finite"):
+            drive(tok, ((10, 6), (11, 6)), helical=0, nzeta=1, softness=bad)
+    assert jnp.isnan(_soft_max(B(0.0), jnp.asarray(-1e-3)))  # under jit the check is skipped: NaN, not a soft minimum
+
+
+def test_soft_bmax_drive_gradient_across_a_swap_of_maxima():
+    """|B| = B0 (1 - eps sqrt(s) cos(theta) + 0.01 cos(2 zeta) + a cos(zeta)) has maxima at zeta = 0 and pi that swap at a = 0. At
+    a = 2e-4 they differ by 1.2e-3 T, inside the soft temperature 1e-3 <|B|>, so both carry weight. jax.grad of the rate in a matches
+    central differences at h = 1e-5 and 1e-6 (measured 1.4e-6 and 2.1e-8: second order); the hard rate's central difference at
+    h = 1e-3 crosses the swap and misses its derivative by 68%. Only the k = n resonances (helical = 0): enough for B_max."""
+
+    def rate(a, softness):
+        g, z = torus(), jnp.zeros((NS, 2))
+        pads = {k: jnp.concatenate([getattr(g, k), z], 1) for k in ("rmnc", "rmns", "zmnc", "zmns", "pmnc", "pmns", "bmns", "gmnc", "gmns")}
+        bmnc = jnp.concatenate([g.bmnc, 3 * jnp.stack([0.01 + 0 * S40, 2e-4 + a + 0 * S40], 1)], 1)
+        geo = replace(g, xm=jnp.array([0.0, 1, 2, 0, 0]), xn=jnp.array([0.0, 0, 0, 2, 1]), bmnc=bmnc, **pads)
+        return drive(geo, ((10, 6), (11, 6)), helical=0, sidebands=1, ntheta=32, nzeta=16, softness=softness)
+
+    grad = float(jax.grad(rate)(0.0, 1e-3))
+    for h, tol in ((1e-5, 1e-5), (1e-6, 1e-6)):
+        assert grad == pytest.approx(float((rate(h, 1e-3) - rate(-h, 1e-3)) / (2 * h)), rel=tol)
+    hard = lambda a: rate(a, None)  # noqa: E731
+    assert abs(float((hard(1e-3) - hard(-1e-3)) / 2e-3) / float(jax.grad(hard)(0.0)) - 1) > 0.5

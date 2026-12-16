@@ -120,8 +120,8 @@ global frequencies of precise QA with respect to the boundary coefficients `rc01
 
 ```text
 ('rc01', 'zs01'): frequencies (kHz) [245.553 245.764 246.055], converged True
-risk = 7.6684e-02, d risk / d ('rc01', 'zs01') = [-0.07346433 -0.13853066]
-risk along -grad (offsets [-0.001  0.     0.001] ): [0.07684 0.07668 0.07652]
+risk = 7.6684e-02, d risk / d ('rc01', 'zs01') = [-0.07346896 -0.138526  ]
+risk along -grad (offsets [-0.001  0.     0.001] ): [0.07684 0.07668 0.07653]
 ```
 
 {func}`alfvex.prepare_design` builds the static part (VMEX configuration, Boozer tables, FE nodes) once;

@@ -113,6 +113,8 @@ def run(case: str | Path | dict[str, Any], *, save: bool = True) -> dict[str, An
         center, width = gaps(f)
         out.update(frequencies_hz=f, gap_center_hz=center, gap_width_hz=width)
     elif r["task"] == "eigenmodes":
+        if not (np.isfinite(r["target_khz"]) and r["target_khz"] >= 0):  # nan and inf compare False with 0
+            raise ValueError(f"[run] target_khz must be finite and positive, or 0 for every mode; got {r['target_khz']}")
         target = 1e3 * r["target_khz"] if r["target_khz"] > 0 else None
         modes = eigenmodes(geo, harmonics, rho, target_hz=target, count=r["count"], **grid)
         out.update(
@@ -172,7 +174,7 @@ def enable_cache(path: str | Path | None = None) -> str:
     """Persist JAX compilations on disk (``~/.cache/alfvex/jax`` by default) so a later process skips them; returns the directory.
 
     A cache directory the user already set (``jax_compilation_cache_dir`` or ``JAX_COMPILATION_CACHE_DIR``) is kept unless ``path``
-    is given. Not called at import: ``alfvex run`` and the examples call it.
+    is given. Not called at import: ``alfvex run`` calls it unless ``--no-cache`` is given.
     """
     current = jax.config.jax_compilation_cache_dir
     if path is None and current:
