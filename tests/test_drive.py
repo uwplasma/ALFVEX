@@ -463,6 +463,24 @@ def test_a_sector_pair_is_reported_as_a_set_with_smooth_cluster_quantities():
             assert ad == pytest.approx(fd, rel=1e-6)
 
 
+def test_an_unpaired_mode_has_the_gradient_of_its_own_rate():
+    """Two cosine-sector modes have no partner, so each keeps its own standing-wave rate, and so does its gradient. The pair
+    branch is still evaluated with the mode as its own partner, where the square root of the discriminant is at zero; at zero
+    fast-ion density (every rate 0) its infinite derivative times the masked zero gave a NaN gradient."""
+    from alfvex.drive import pair_rates
+
+    tok, h, opt = torus(), np.array([[10.0, 6.0], [11.0, 6.0]]), dict(helical=0, nzeta=32)
+    cos = alfvex.eigenmodes(tok, h, RHO, parity=1)
+    k = len(cos.omega2) // 2
+    w, x = jnp.sqrt(cos.omega2[k : k + 2]), cos.structures[k : k + 2]
+    ions = lambda c: alfvex.FastIons(density=c * 1e17 * jnp.exp(-8 * S40), temperature_ev=200e3)  # noqa: E731
+    run = lambda c: pair_rates(w, x, jnp.array([False, False]), tok, h, ions(c), RHO, **{**LOOSE, **opt})  # noqa: E731
+    own = lambda c: drive(tok, h, ions(c), phi=x[0], omega=w[0], standing=True, **opt)  # noqa: E731
+    assert run(1.0).partner.tolist() == [0, 1]
+    for c in (0.0, 1.0):
+        np.testing.assert_allclose(jax.grad(lambda c: run(c).rates[0])(c), jax.grad(own)(c), rtol=1e-10)
+
+
 # --- the kit case of the radial derivative (plan step 1.5): Koenies torus, n = 1e17 (1 - 0.65 s), two Gaussians at s = 1/4 ---
 
 ATOMIC_D = 2.01410178  # atomic deuterium mass (u): the plan's numbers of step 1.5 were measured with it

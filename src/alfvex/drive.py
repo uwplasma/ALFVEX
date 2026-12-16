@@ -265,7 +265,8 @@ def pair_rates(
         real = rate(mid, (a + b) / 2, jnp.conj(a + b) / 2) - mean
         imag = rate(mid, (a + 1j * b) / 2, (jnp.conj(a) + 1j * jnp.conj(b)) / 2) - mean
         coupling = real**2 + imag**2
-        root = jnp.real(jnp.sqrt(((own[i] - own[j[i]]) - 1j * (w[i] - w[j[i]])) ** 2 / 4 + coupling))
+        disc = ((own[i] - own[j[i]]) - 1j * (w[i] - w[j[i]])) ** 2 / 4 + coupling
+        root = jnp.real(jnp.sqrt(jnp.where(paired[i], disc, 1.0)))  # unpaired: disc is 0 and masked below; sqrt' would be inf
         values = (mean + root, mean - root, _top(own[i], own[j[i]], real, imag), 2 * mean)
         out.append([jnp.where(paired[i], v, own[i]) for v in values])
     larger, smaller, top, trace = (jnp.stack(v) for v in zip(*out, strict=True))
