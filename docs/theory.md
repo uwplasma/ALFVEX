@@ -617,8 +617,8 @@ $$
 - **Boozer transform.** `vmex.core.omnigenity.boozer_spectrum_state(..., geometry=True)` (vmex 0.13 or
   later) traces `booz_xform_jax` on every half-mesh row $j \ge 1$,
   $s = (j - 1/2)/(n_s - 1)$, and returns the Boozer harmonics of $|B|$, $R$, $Z$, $p$ and the Jacobian together with $\iota$, $G$ and $I$ in
-  one call; {func}`alfvex.geometry.from_booz_xform` converts it. The Jacobian and the cylindrical-angle offset no longer need a
-  separate reconstruction from the $j = 1$ row.
+  one call; {func}`alfvex.geometry.from_booz_xform` converts it. The Jacobian and the cylindrical-angle offset come from that call,
+  with no separate reconstruction from the $j = 1$ row.
 - **Radial grid.** {meth}`alfvex.geometry.Geometry.interpolate` maps that geometry,
   linearly in $s$ and extrapolated to $s = 0, 1$ (harmonics with $m > 0$ follow
   $(s/s_0)^{m/2}$ below the first surface, the regular behaviour $r^m$ with $r \sim \sqrt s$; the figure below compares it with the straight line), onto `nodes` uniform FE
@@ -811,7 +811,12 @@ Newton on the Fourier series of $|B|$ from the largest grid sample, along the di
 duplicated toroidal samples change nothing and the value does not depend on the grid. It is a maximum, so it is not
 differentiable where two local maxima of $|B|$ exchange the global maximum. There the rates have a kink and their derivative is
 one-sided, and a finite difference across the exchange mixes two slopes. Quasi-axisymmetric fields come close to such ties
-between toroidally separated maxima.
+between toroidally separated maxima. For optimization, {func}`alfvex.growth_rate` takes `softness` $= s$ (default `None`,
+the Newton maximum above): $B_\max$ is then the log-sum-exp of the `ntheta` × `nzeta` samples of $|B|$ at temperature
+$s\langle B\rangle$ (surface mean), which is smooth everywhere, so the rate has one derivative across an exchange of maxima.
+It is at least the largest sample and at most $s\langle B\rangle\ln(\texttt{ntheta}\,\texttt{nzeta})$ above it, so the passing
+boundary moves down by that much and the soft value depends on the grid; for the circular test torus `softness = 1e-3`
+changes the rate by less than 5% (`tests/test_drive.py`). $s$ must be positive and finite and may be traced.
 There is no artificial broadening, so $\gamma$ is smooth in the geometry, the
 mode, $\omega$ and the distribution. In an axisymmetric geometry with
 `helical = 0` one toroidal grid point (`nzeta = 1`) is exact.
