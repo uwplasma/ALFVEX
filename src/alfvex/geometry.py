@@ -368,8 +368,9 @@ def circular_torus(
         G = G - jnp.cumsum(0.5 * (i[1:] + i[:-1]) * jnp.diff(x)) * minor_radius**2 * B0 / major_radius
         G = G - 4e-7 * jnp.pi * major_radius * (jnp.polyval(c[::-1], s) - c[0]) / B0
     bmnc = jnp.stack([jnp.full_like(s, B0), -B0 * epsilon_B * root, zero], axis=1)
-    # Jacobian (G + iota I)/B^2 with I = 0, expanded to first order in epsilon_B.
-    gmnc = jnp.stack([G / B0**2, 2.0 * G * epsilon_B * root / B0**2, zero], axis=1)
+    # Boozer Jacobian (G + iota I)/B^2, expanded to first order in epsilon_B (I = 0 unless current or pressure set it).
+    D = G + iota * I
+    gmnc = jnp.stack([D / B0**2, 2.0 * D * epsilon_B * root / B0**2, zero], axis=1)
     shift = 0.5 * minor_radius * epsilon_B * s  # r cos(theta + eps sin) ~ r cos - r eps (1 - cos 2 theta) / 2
     return Geometry.from_arrays(
         nfp,
