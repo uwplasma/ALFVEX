@@ -479,6 +479,34 @@ def test_an_unpaired_mode_has_the_gradient_of_its_own_rate():
     assert run(1.0).partner.tolist() == [0, 1]
     for c in (0.0, 1.0):
         np.testing.assert_allclose(jax.grad(lambda c: run(c).rates[0])(c), jax.grad(own)(c), rtol=1e-10)
+    np.testing.assert_array_equal(run(1.0).rates, [own(1.0), drive(tok, h, ions(1.0), phi=x[1], omega=w[1], standing=True, **opt)])
+
+
+def test_pair_rates_do_not_depend_on_the_sign_of_an_eigenvector():
+    """An eigensolver returns each mode up to its sign. The coupling Gamma_ab of a pair is odd in the sign of either mode and
+    enters only as |Gamma_ab|^2, so the rates, ``top``, ``trace``, ``drive_risk`` and its gradient (fast-ion density scale and
+    the two frequencies) must not change when the sine mode is flipped. The pair is split by 1% and 20% in frequency, where
+    the own rates at omega_a, omega_b differ from those at the mean frequency of the cross terms: subtracting them from the
+    two-sign rates moved ``top`` under a flip by 6e-5 and 5% relative. The degenerate pair at zero density has a zero
+    discriminant; its rates take the zero subgradient of the square root there, as ``top`` does, instead of NaN."""
+    from alfvex.drive import pair_rates
+
+    tok, h, opt = torus(), np.array([[10.0, 6.0], [11.0, 6.0]]), dict(helical=0, nzeta=32)
+    cos, sin = (alfvex.eigenmodes(tok, h, RHO, parity=p) for p in (1, -1))
+    k = len(cos.omega2) // 2
+    w, x = float(np.sqrt(cos.omega2[k])), jnp.stack([cos.structures[k], sin.structures[k]])
+    ions = lambda c: alfvex.FastIons(density=c * 1e17 * jnp.exp(-8 * S40), temperature_ev=200e3)  # noqa: E731
+    run = lambda c, om, y: pair_rates(om, y, jnp.array([False, True]), tok, h, ions(c), RHO, **{**LOOSE, **opt})  # noqa: E731
+    risk = lambda c, om, y: alfvex.drive_risk(run(c, om, y).rates)  # noqa: E731
+    flip = x.at[1].multiply(-1.0)
+    for om in (jnp.array([w, 1.01 * w]), jnp.array([w, 1.2 * w])):
+        for a, b in zip(run(1.0, om, x), run(1.0, om, flip), strict=True):
+            np.testing.assert_allclose(b, a, rtol=1e-13)
+        for a, b in zip(jax.grad(risk, (0, 1))(1.0, om, x), jax.grad(risk, (0, 1))(1.0, om, flip), strict=True):
+            np.testing.assert_allclose(b, a, rtol=1e-12)
+    np.testing.assert_allclose(jax.jit(lambda c: run(c, om, flip).top)(1.0), run(1.0, om, x).top, rtol=1e-12)  # traced pairs
+    own = jax.grad(lambda c: drive(tok, h, ions(c), phi=x[0], omega=w, standing=True, **opt))(0.0)
+    np.testing.assert_allclose(jax.grad(lambda c: run(c, jnp.array([w, w]), x).rates[0])(0.0), own, rtol=1e-6)
 
 
 # --- the kit case of the radial derivative (plan step 1.5): Koenies torus, n = 1e17 (1 - 0.65 s), two Gaussians at s = 1/4 ---
