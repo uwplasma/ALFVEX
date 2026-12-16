@@ -117,6 +117,7 @@ def growth_rate(
     nzeta: int = 32,
     resolved: bool = False,
     standing: bool = False,
+    softness: Any = None,
 ) -> Any:
     """Fast-ion growth rate (1/s) of a mode ``phi`` (shape ``(len(geo.s), H)``, nodal values) at ``omega`` (rad/s).
 
@@ -130,6 +131,13 @@ def growth_rate(
     nonconstant harmonic of the grid has ``iota k_theta + k_zeta = 0`` exactly. The check is a property of the grid, so it also
     fires for an axisymmetric field sampled with ``nzeta > 1`` (use ``nzeta = 1``); under ``jit`` it is skipped and such a case
     returns NaN.
+
+    ``softness`` (default ``None``) sets how the passing boundary ``1 / B_max`` is found. With ``None``, ``B_max`` is the maximum of
+    ``|B|`` on each surface, refined by Newton on its Fourier series. That maximum is not differentiable where two local maxima of
+    ``|B|`` exchange the global maximum, so the rate has a kink there and its derivative is one-sided. A number ``s`` uses the
+    log-sum-exp soft maximum of the ``ntheta x nzeta`` samples with temperature ``s <|B|>`` (surface mean). It is smooth everywhere
+    and lies above the sample maximum by at most ``s <|B|> ln(ntheta nzeta)``; it is meant for optimization. ``s`` must be positive
+    and finite (``ValueError``); it may be traced (``jax.grad`` in ``s``), and a traced ``s <= 0`` gives NaN.
 
     ``standing=True`` reads ``phi`` as a cosine- or sine-sector mode of :func:`alfvex.eigenmodes`, the standing wave
     ``Re sum_h phi_h exp(i(m_h theta - n_h zeta))``: the rate is that of its travelling components ``phi / 2`` on ``(m, n)``
@@ -160,7 +168,9 @@ def growth_rate(
     kt, kz = np.meshgrid(*(np.fft.fftfreq(k, 1.0 / k) for k in (ntheta, nzeta)), indexing="ij")
     rational = jnp.any((jnp.asarray(geo.iota)[:, None, None] * kt + kz == 0) & ((kt != 0) | (kz != 0)))
     check((guard != 0) | ~rational, "guard = 0 on a rational surface: iota k_theta + k_zeta = 0 for a nonconstant harmonic of the grid")
-    gamma = _growth_rate(omega, jnp.asarray(phi), geo, hm, ions, mass_density, pairs, boundary, guard, nodes, ntheta, nzeta)
+    if softness is not None:
+        check((softness > 0) & jnp.isfinite(softness), "softness must be positive and finite, or None for the exact maximum")
+    gamma = _growth_rate(omega, jnp.asarray(phi), geo, hm, ions, mass_density, pairs, boundary, guard, nodes, ntheta, nzeta, softness)
     return (pairs.astype(int), gamma) if resolved else jnp.sum(gamma)
 
 
@@ -178,6 +188,7 @@ def _growth_rate(
     nodes: int,
     ntheta: int,
     nzeta: int,
+    softness: Any = None,
 ) -> jax.Array:
     """The growth rate of each resonance in ``pairs``, compiled once per shape (see :func:`growth_rate`)."""
     m, n = (hm[:, i][:, None, None] for i in (0, 1))
@@ -192,7 +203,7 @@ def _growth_rate(
     # passing pitches lam = mu/E in [0, 1/B_max), Gauss-Legendre; B_max by Newton on the |B| series from the largest sample (see _bmax), so
     # duplicated toroidal samples change nothing (a log-sum-exp bound shifts with the sample count)
     x, wx = (jnp.asarray(z) for z in np.polynomial.legendre.leggauss(nodes))
-    bmax = _bmax(g.B, (geo.bmnc, geo.bmns, geo.xm, geo.xn))[:, None]
+    bmax = (_bmax(g.B, (geo.bmnc, geo.bmns, geo.xm, geo.xn)) if softness is None else _soft_max(g.B, softness))[:, None]
     lam = 0.5 * (x + 1.0) * (1.0 - boundary) / bmax  # (S, L)
     xi = jnp.sqrt(1.0 - lam[..., None, None] * g.B[:, None])  # (S, L, T, Z)
     h = 1.0 / (xi * g.B[:, None])
@@ -331,6 +342,15 @@ def _bmax(B: jax.Array, field: tuple) -> jax.Array:
     value, g, _ = series(root, c, s)
     lost = jnp.abs(jax.lax.stop_gradient(g) * cell).max(-1) > 1e-12 * b  # not a stationary point: no peak reached from the sample
     return jnp.where(lost, b, jnp.maximum(value, b))
+
+
+def _soft_max(B: jax.Array, softness: Any) -> jax.Array:
+    """Log-sum-exp maximum of ``B`` (S, T, Z) per surface with temperature ``softness`` times its mean: smooth, at least the
+    largest sample and at most ``softness mean(B) ln(T Z)`` above it. The shift by the largest sample cancels exactly, so it
+    carries no derivative."""
+    top = jax.lax.stop_gradient(B.reshape(len(B), -1).max(1))
+    tau = jnp.where(softness > 0, softness, jnp.nan) * B.mean((1, 2))  # a soft minimum for softness < 0: NaN instead
+    return top + tau * jnp.log(jnp.sum(jnp.exp((B.reshape(len(B), -1) - top[:, None]) / tau[:, None]), 1))
 
 
 def _distribution(v: jax.Array, ions: FastIons) -> tuple[jax.Array, jax.Array]:
