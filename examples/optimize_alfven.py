@@ -5,9 +5,11 @@
 * qh (RESEARCH): Paul et al., J. Plasma Phys. 91, E101 (2025), eq. 7.1 on the Landreman-Paul QH deck,
   ``(A - A*)^2 + f_QS + f_iota + f_cont`` with ``f_cont`` = continuum_cost (compression_harmonics gives the gap table);
 * qa, gap: Landreman-Paul QA (PRL 128, 035001 (2022)) with the two n = 1 modes nearest 103 kHz pushed out of a window
-  (window_risk) at fixed QS and aspect ratio; classify_modes shows they are isolated gap modes and the first-order prediction
-  ``J dp`` is compared with the re-solved change (RESEARCH adds the n = 0 continuum minima, which classify_modes finds continuum-like,
-  and the fast-ion growth-rate objective: geometry_growth_rates and drive_risk, 150 keV Maxwellian deuterons).
+  (window_risk) at fixed QS and aspect ratio. The modes are followed by overlap (mode_reference): a trial step never swaps in
+  a neighbour, and one that loses them gives NaN residuals, which least_squares rejects. classify_modes shows they are isolated
+  gap modes and the first-order prediction ``J dp`` is compared with the re-solved change (RESEARCH adds the n = 0 continuum
+  minima, which classify_modes finds continuum-like, and the fast-ion growth-rate objective: geometry_growth_rates and
+  drive_risk, 150 keV Maxwellian deuterons).
 
 Needs the vmex and plot extras (Python 3.11 or newer). Writes optimize_alfven_<run>.png. The fast path is the QA gap-mode run with
 3 evaluations on a 12 x 12 angle grid (about 2 min, not converged); RESEARCH adds the other three cases and runs every case with 16
@@ -60,14 +62,17 @@ DENSITY = {"qh": alfvex.mass_density(1e20), "qa": 3.4e-8}  # QA: a few hundred k
 FAST_ION = dict(temperature_ev=150e3, density_m3=1e15)  # drive run: Maxwellian deuterons, n_f = 1e15 (1 - s)^2 m^-3
 
 
-def classify_report(design, p0, p1, f0, f1):
-    """Class of each selected mode at both ends and the first-order contract ``J dp`` against the re-solve."""
+def classify_report(design, reference, p0, p1, f0, f1):
+    """Class of each selected (or followed) mode at both ends and the first-order contract ``J dp`` against the re-solve."""
     for label, p in (("initial", p0), ("optimized", p1)):
-        r = alfvex.classify_modes(alfvex.design_geometry(p, design), design.harmonics, design.density, nodes=design.nodes, **design.options)
+        geo, options = alfvex.design_geometry(p, design), dict(design.options)
+        keep = slice(None) if reference is None else np.asarray(alfvex.match_modes(geo, design, reference).index)
+        options["count"] = options["count"] if reference is None else reference.candidates  # the candidates of match_modes
+        r = alfvex.classify_modes(geo, design.harmonics, design.density, nodes=design.nodes, **options)
         print(f"  {label} modes: f (kHz), peak s, shift, overlap, margin, localization, isolated")
-        for row in zip(*r, strict=True):
+        for row in zip(*(np.asarray(x)[keep] for x in r), strict=True):
             print(f"    {row[0] / 1e3:8.3f} {row[1]:6.3f} {row[2]:9.1e} {row[3]:6.3f} {row[4]:6.3f} {row[5]:6.2f}  {bool(row[6])}")
-    _, vjp = jax.vjp(lambda q: alfvex.design_frequencies(q, design, len(f0))[0], p0)
+    _, vjp = jax.vjp(lambda q: alfvex.design_frequencies(q, design, len(f0), reference)[0], p0)
     predicted, actual = np.stack([vjp(e)[0] for e in jnp.eye(len(f0))]) @ np.asarray(p1 - p0), np.asarray(f1) - np.asarray(f0)
     print(f"  first order: J dp = {np.round(predicted / 1e3, 4)} kHz, re-solved df = {np.round(actual / 1e3, 4)} kHz")
 
@@ -90,6 +95,8 @@ for case, modes_kind, drive in RUNS:
         nboz=6,
         **{"harmonics": [[1.0, 0.0]], "density": 1.0, **({"density": DENSITY["qa"], **eig} if eig else {})},
     )
+    gap = case == "qa" and modes_kind == "gap" and not drive
+    reference = alfvex.mode_reference(alfvex.design_geometry(jnp.zeros(len(design.names)), design), design, n_modes) if gap else None
     qs = QuasisymmetryRatioResidual(np.linspace(0.1, 1.0, 10), *c["helicity"])
 
     def terms(p):
@@ -104,7 +111,7 @@ for case, modes_kind, drive in RUNS:
             iota_pen=jnp.sum(jnp.minimum(jnp.abs(geo.iota) - c["iota_floor"], 0.0) ** 2),
         )
         if case == "qa":
-            out["freq"] = alfvex.geometry_frequencies(geo, design, n_modes)[0]
+            out["freq"] = alfvex.geometry_frequencies(geo, design, n_modes, reference)[0]
         if drive:
             out["gamma"] = alfvex.geometry_growth_rates(geo, design, ions, 4, cluster=True, ntheta=32, nzeta=32)
         return out
@@ -172,7 +179,7 @@ for case, modes_kind, drive in RUNS:
         print(f"  {k:7s} {np.round(np.asarray(t0[k]), 6)} -> {np.round(np.asarray(t1[k]), 6)}")
     print(f"  offsets {np.round(np.asarray(p1), 5)} ({', '.join(design.names)})")
     if case == "qa":
-        classify_report(design, p0, p1, t0["freq"], t1["freq"])
+        classify_report(design, reference, p0, p1, t0["freq"], t1["freq"])
 
     fig, axes = plt.subplots(1, 4, figsize=(13, 3.2), constrained_layout=True)
     s = np.linspace(0.05, 0.95, 40)

@@ -593,9 +593,13 @@ All three modes leave the window (2.4 kHz below its edge, 2.4 softness
 widths) with QS still at the 4e-6 level; the shift comes mainly from
 $\iota$ (−0.8%), as $f \propto |\iota m - n|$ near the continuum minimum.
 
-**Default run of the example.** With `RESEARCH = False` (three evaluations, 24 x 24 angles) the same QA gap run lowers the two
-modes from 103.13 and 103.95 kHz to 102.26 and 102.97 kHz, QS total from 1e-6 to 7e-6; the adjoint prediction $J\,\delta p$ is
-0.861 and 0.974 kHz against the re-solved 0.864 and 0.976 kHz. This run is not converged; the table below is the eight-evaluation run.
+**Default run of the example.** With `RESEARCH = False` (three evaluations, 24 x 24 angles, both signs, vmex 0.18.1) the same QA
+gap run lowers the two modes from 102.761 and 104.684 kHz to 101.681 and 103.493 kHz (cost 172.8 to 113.3), QS total from 1e-6
+to 1e-5; the adjoint prediction $J\,\delta p$ is $-1.0746$ and $-1.1895$ kHz against the re-solved $-1.0803$ and $-1.1905$ kHz, and
+both followed modes stay isolated. Without mode following the run ended where it started: the first trial step raised QS 1100-fold
+and was rejected, and at the second the two modes nearest 103 kHz were no longer the same pair (103.493 and 103.673 kHz; the first
+mode, at 101.681 kHz, had left the window of two), so the window term rose from 18.56 to 20.46 and that step was rejected too,
+which used the three evaluations. This run is not converged; the table below is the eight-evaluation run.
 
 **QA with classified gap modes (the 3-D boundary objective of work package E).** The two $n = 1$ modes
 ($m = 0$–5, $n \in \{-1, 1, 3\}$, $16 \times 16$ angles) nearest 103 kHz, `examples/optimize_alfven.py` with the `qa`, `gap`
