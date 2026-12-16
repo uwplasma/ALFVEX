@@ -33,12 +33,13 @@ need `jax.grad(..., allow_int=True)`.
 | `window_risk`, `soft_max`, `drive_risk`, `gap_closure` | their array arguments | jit, grad, jvp, vmap | smooth by construction; scale parameters (`softness_hz`, `sharpness`, `scale_hz`) are static |
 | `compression_harmonics`, `continuum_cost` | `Geometry` leaves | jit, grad, jvp | `helicity`, `softness` static |
 | `prepare_design` | none (host: runs vmex once) | none | builds the static part; needs the `vmex` extra |
-| `design_geometry`, `state_geometry`, `design_state`, `design_params` | boundary `offsets` | jit, grad, jvp, vjp | implicit vmex adjoint, one extra equilibrium solve per scalar; the equilibrium must be converged (`ftol`) |
-| `geometry_frequencies`, `design_frequencies` | boundary `offsets` or `Geometry` leaves | jit, grad, jvp, vjp | returns `(frequencies_hz, Status)`; frequencies **and** tangents are NaN unless `converged` and `gap > 1e-8 max|omega2|` |
+| `design_geometry`, `state_geometry`, `design_state`, `design_params` | boundary `offsets` | jit, grad, vjp | reverse mode only: implicit vmex adjoint, one extra equilibrium solve per scalar (`jax.jvp` from the offsets raises `TypeError`); the equilibrium must be converged (`ftol`) |
+| `geometry_frequencies`, `design_frequencies` | boundary `offsets` or `Geometry` leaves | jit, grad, vjp; jvp from `Geometry` leaves only | returns `(frequencies_hz, Status)`; frequencies **and** tangents are NaN unless `converged` and `gap > 1e-8 max|omega2|` |
 | `geometry_growth_rates` | `Geometry` leaves, `ions.density` | jit, grad, jvp | NaN unless the underlying solve converged without a tie |
 | `classify_modes` | none | none (host, not traceable) | reports `ModeClass`; it decides which modes an objective may act on and is never differentiated |
 | `load`, `run`, `main` | none | none | `ValueError` for unknown TOML tables or keys; the command line runs only the `continuum` and `eigenmodes` tasks |
 | `mode_record` | none | none (host) | the record for orbit codes: `convention`, `s`, `m`, `n`, `x` (max \|x\| = 1 V), `omega` (rad/s), `kind` (`travelling`; sector modes are refused for now), `energy` (J at 1 V), `converged`. For a code with phase `m theta - n zeta + omega t`, use `(-m, -n)` with `conj(x)` |
+| `enable_cache` | none | none (host) | keeps JAX compilations on disk (`~/.cache/alfvex/jax` unless `path` is given) and returns the directory; a cache directory the user already set is kept; not called at import; `alfvex run` calls it unless `--no-cache` is given, and no example calls it directly (`examples/ctok_boozmn.py` reaches it through `alfvex run --cache` when `RESEARCH = True`) |
 
 `Status.gap` is the distance of the nearest excluded eigenvalue to the target minus that of the farthest selected one; `gap <= 0`
 means the selection splits a tied set and has no derivative. The transforms and failure behaviour above are pinned by `test_documented_transforms_and_failure_behaviour`; vmap of the vmex design path is not tested.
