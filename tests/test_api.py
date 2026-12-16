@@ -323,3 +323,20 @@ def test_mode_record_alpha_makes_e_parallel_vanish():
         ind = D * (alpha(th, ze, t + dt) - alpha(th, ze, t - dt)) / (2 * dt)
         assert abs(bend + ind) < 1e-8 * np.abs(x).sum() * np.abs(m * iota - n).max()
         assert abs(bend) > 1e-3 * np.abs(x).sum()  # not trivially zero
+
+
+def test_inputs_rejected_by_frequency_hz_fast_ions_and_the_toml_target():
+    """Accepted before: a negative or NaN target_hz in frequency_hz (squared into a positive target), a negative fast-ion density,
+    a birth width that turns the Gauss-Hermite normalisation NaN, and a negative target_khz (read as "every mode")."""
+    geo, h, rho = alfvex.circular_torus(), alfvex.mode_family(1, 3), 3.4e-8
+    for bad in (-1e5, 0.0, float("nan")):
+        with pytest.raises(ValueError, match="target_hz"):
+            alfvex.frequency_hz(geo, h, rho, target_hz=bad, count=2)
+    bad_ions = [dict(density=-1e17), dict(density=float("nan")), *(dict(birth_width=w) for w in (0.0, 0.1665, 0.2, float("nan")))]
+    for kw, match in ((kw, next(iter(kw))) for kw in bad_ions):
+        with pytest.raises(ValueError, match=match):
+            alfvex.FastIons(**kw)
+    assert alfvex.FastIons(birth_width=0.16).birth_width == 0.16
+    for bad in (-100.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="target_khz"):
+            alfvex.run({"run": {"task": "eigenmodes", "target_khz": bad}}, save=False)
