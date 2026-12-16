@@ -3,7 +3,7 @@
 Reproduces the low-resolution precise-QA configuration of Landreman and Paul, Phys. Rev. Lett. 128, 035001 (2022): VMEX solves the
 input, booz_xform_jax transforms it, ALFVEX returns the global modes, and the implicit VMEX adjoint differentiates a
 smooth frequency-window objective (docs/theory.md, "gradients through the equilibrium"). The same case as examples/qa_continuum.toml.
-Needs the vmex extra (Python 3.11 or newer); prints only. Fast path a few minutes (it compiles the equilibrium adjoint); RESEARCH
+Needs the vmex extra (Python 3.11 or newer); prints only. Fast path about 1 min (it compiles the equilibrium adjoint); RESEARCH
 adds the n = 1 gap modes and the checks of from_vmec_input, from_wout and the TOML run.
 """
 

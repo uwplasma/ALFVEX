@@ -4,7 +4,7 @@ Reference: the finite-beta precise-QA equilibrium (nfp = 2, aspect 6), STELLGAP 
 mass density of 1.88e-6 kg/m^3 (docs/validation.md). The offline fixture tests/data/knyazev_qa.npz comes from the Zenodo archive
 (DOI 10.5281/zenodo.21299907, Knyazev_JPP2026.zip, 1.13 GB, CC-BY-4.0); the helpers are in tests/knyazev_ref.py. Compares the
 continuum branches, the archived global mode (30.31 kHz) and the AE3D band with ALFVEX's sine-basis modes at growing resolution.
-Needs matplotlib. Fast path about 2 minutes from the fixture (24 and 40 harmonics) and writes knyazev_qa.png; RESEARCH runs the
+Needs matplotlib. Fast path about 20 s from the fixture (24 and 40 harmonics) and writes knyazev_qa.png; RESEARCH runs the
 eight resolutions of docs/validation.md (about 15 minutes and 8 GB) and, if ARCHIVE is set, first rebuilds the fixture.
 """
 

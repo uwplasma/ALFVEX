@@ -228,12 +228,20 @@ lowest = lambda p: alfvex.design_frequencies(p, design, 2)[0][0]  # lower of the
 print(lowest(jnp.zeros(2)), jax.grad(lowest)(jnp.zeros(2)))  # 1.0276e5 Hz, [3.16e6 -2.99e6] Hz/m with vmex 0.18.1
 ```
 
+Derivatives with respect to the VMEC boundary are reverse mode only (`jax.grad`, `jax.vjp`; `jax.jvp` from the boundary
+raises `TypeError`), at one extra equilibrium solve per scalar. `mode_reference` and `match_modes`, or `reference=` in
+`design_frequencies` and `geometry_frequencies`, follow the same modes from one design step to the next by inertia-norm
+overlap, and give NaN when the match is ambiguous. `geometry_growth_rates` drives the cosine and sine sector modes of a
+stellarator as 2 × 2 pairs, whose rates do not depend on the signs the eigensolver returns, and `growth_rate(...,
+softness=s)` replaces the exact B_max of the passing boundary by a smooth soft maximum, so the drive has a derivative where two
+maxima of |B| exchange. `mode_record` exports a mode for orbit codes with its phase and time-sign convention.
+
 The objectives `window_risk` (modes out of a frequency window), `continuum_cost` (the gap-width cost of
 [Paul et al. 2025](https://doi.org/10.1017/S0022377825100524)), `gap_closure` and `drive_risk` are smooth and can sit next to
 quasisymmetry in a least-squares problem. `examples/optimize_alfven.py` pushes the two n = 1 modes of the precise QA nearest
 103 kHz out of a frequency window at fixed quasisymmetry and aspect ratio, with SciPy's `least_squares` and the exact Jacobian.
-Its default three-evaluation run lowers the two modes by 0.864 and 0.976 kHz; the first-order prediction of the adjoint, J δp,
-is 0.861 and 0.974 kHz.
+It follows the two modes by overlap; its default three-evaluation run lowers them by 1.0803 and 1.1905 kHz, and the first-order
+prediction of the adjoint, J δp, is 1.0746 and 1.1895 kHz.
 
 ## Benchmarks and validation
 

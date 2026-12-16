@@ -36,7 +36,7 @@ sphinx-build -W -b html docs docs/_build/html
 The installed-wheel smoke test builds the wheel, installs it into a fresh virtual environment in a temporary directory (no
 `tests/`, no `examples/`) and runs `examples/quickstart.py` and `tests/install_smoke.py` there: the uniform-field continuum against $k_\parallel v_A$, a
 global eigenmode and an eigenvalue gradient on `alfvex.circular_torus`. It also fails if the wheel holds anything but
-`alfvex/*.py` and its metadata (66 kB, 171 kB unpacked, for 2.0.0). Locally:
+`alfvex/*.py` and its metadata (72 kB, 190 kB unpacked, for 2.1.0). Locally:
 
 ```console
 python -m build --outdir /tmp/dist && python -m venv /tmp/venv && /tmp/venv/bin/pip install /tmp/dist/*.whl

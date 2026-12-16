@@ -109,7 +109,7 @@ alfvex run examples/qa_continuum.toml --plot        # about 1 min
 
 ## 5. A gradient with respect to the plasma boundary
 
-You will learn how to differentiate a spectral objective with respect to the plasma boundary ({ref}`vmex-gradients`). Command: `python examples/qa_vmex.py`, a few minutes. The script differentiates a smooth frequency-window objective, {func}`alfvex.window_risk`, of the three lowest
+You will learn how to differentiate a spectral objective with respect to the plasma boundary ({ref}`vmex-gradients`). Command: `python examples/qa_vmex.py`, about 1 min. The script differentiates a smooth frequency-window objective, {func}`alfvex.window_risk`, of the three lowest
 global frequencies of precise QA with respect to the boundary coefficients `rc01` (`RBC(n=1, m=0)`) and `zs01` (`ZBS(n=1, m=0)`).
 
 ```{literalinclude} ../examples/qa_vmex.py
@@ -189,8 +189,7 @@ gap-mode case for three evaluations on a coarser angle grid (about 2 min, not co
   prediction $J\,\delta p$ against the re-solved change: a 4 kHz shift predicted to 0.05 kHz, inside a resolution budget of 0.13 kHz.
 - **QA, continuum minima** (`("qa", "continuum", False)`, `RESEARCH`): the three lowest $n = 0$ modes ($m = 1$–3), which the classifier finds to
   be continuum-like: each sits on the continuum minimum at its own radius, so moving them moves the branch minimum
-  ($\propto |\iota m - n|$), not a mode of the geometry. Kept only as a test of the gradient chain; the earlier reading of this run
-  as "modes leave the window" was a statement about that branch.
+  ($\propto |\iota m - n|$), not a mode of the geometry. Kept only as a test of the gradient chain.
 - **QA, drive** (`("qa", "gap", True)`, `RESEARCH`): the Alfvén row is $\text{drive\_risk}/\text{drive\_risk}_0$ of the growth rates of the four $n = 1$
   modes ($m = 0$–5, $n \in \{-1, 1, 3\}$) nearest 104 kHz, driven by 150 keV Maxwellian deuterons with
   $n_f = 10^{15}(1 - s)^2$ m⁻³ ({func}`alfvex.geometry_growth_rates`, {func}`alfvex.drive_risk`). The 4-coefficient run lowers
