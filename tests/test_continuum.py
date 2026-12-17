@@ -196,6 +196,23 @@ def test_circular_torus_is_traceable_and_frequency_scales_with_B0():
     assert jax.jit(two)(3.0) == pytest.approx(two(3.0))  # H = 1 under jit hits an XLA:CPU FFT layout bug in jax 0.11
 
 
+def test_a_zero_branch_leaves_the_continuum_derivatives_finite():
+    # mode_family(0, 3) holds (0, 0): k_par = 0, omega^2 = 0 up to round-off on every surface
+    s = (jnp.arange(8) + 0.5) / 8
+    f = lambda e: alfvex.continuum(alfvex.circular_torus(s=s, iota=0.4, epsilon_B=e), alfvex.mode_family(0, 3), 3.4e-8, 32, 4)  # noqa: E731
+    v = f(0.1)
+    assert jnp.min(v) == 0.0
+    jac = jax.jacrev(f)(0.1)
+    assert jnp.all(jnp.isfinite(jac))
+    assert jnp.all(jac[v == 0.0] == 0.0)
+    h = 1e-5
+    fd = (f(0.1 + h) - f(0.1 - h)) / (2 * h)
+    live = v > 1e3
+    assert live.sum() >= 5 * len(s)
+    np.testing.assert_allclose(jac[live], fd[live], rtol=1e-7, atol=1e-7 * jnp.max(jnp.abs(fd)))
+    assert jnp.isfinite(jax.grad(lambda e: alfvex.gap_closure(f(e)))(0.1))
+
+
 def test_inputs_are_validated_on_the_host():
     geo, h, rho = alfvex.circular_torus(), alfvex.mode_family(1, 8), 3.4e-8
     with pytest.raises(ValueError, match="aliases"):
