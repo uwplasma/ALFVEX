@@ -515,6 +515,20 @@ Added in quadrature the budget is 1.2e-3 for $f$ (0.13 kHz) and 3.0e-3 for the g
 the `zs11` component. The FE-node level matters most: 24 nodes sit 0.28% below 96 nodes (the same bias in the
 before and after values of an optimization). The angle grid is exact once it resolves the harmonic products.
 
+The same sweep in the default both-sign basis (vmex 0.18.2, booz_xform_jax 0.8.1; base $22 \times 16$ angles, $f$ = 102.7611 kHz;
+the harmonic sweep on $40 \times 24$ angles, which the two-sign differences of $m \le 9$ need):
+
+| refined | levels | $f$ at finest (kHz) | $\lvert\Delta f/f\rvert$ | $\lVert\Delta\nabla f\rVert/\lVert\nabla f\rVert$ |
+|---|---|---|---|---|
+| FE nodes | 24, 48, 96 | 103.0567 | 7.0e-4 | 8.0e-3 |
+| VMEC `ns` | 16, 24, 32 | 102.5579 | 1.3e-3 | 1.5e-2 |
+| Boozer `mboz = nboz` | 4, 6, 8 | 102.7693 | 8.0e-5 | 1.3e-4 |
+| angle grid | 22², 24², 32² | 102.7612 | 5.9e-10 | 5.2e-9 |
+| harmonics $m \le M$ | 5, 7, 9 | 102.5820 | 1.4e-4 | 7.7e-4 |
+
+Added in quadrature this is 1.5e-3 for $f$ (0.15 kHz) and 1.7e-2 for the gradient. The gradient is less converged in
+`ns` and in the FE nodes than in the single-sign basis.
+
 **VMEC radial resolution of the two-sign gap modes** (vmex 0.18.1, the default both-sign basis, 24 FE nodes, `mboz = nboz = 6`,
 $28 \times 28$ angles, the three modes in 102-105 kHz of `test_regression_lpqa_gap_modes_on_both_signs`). The test pins the
 $n_s = 16$ values, which are a regression of that resolution, not converged frequencies:

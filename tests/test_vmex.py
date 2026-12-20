@@ -156,10 +156,11 @@ def test_stellarator_drive_gradient_and_sidebands():
     """LP-QA n = 1 modes near 104 kHz driven by peaked 150 keV deuterons: helical sidebands ``k != n`` appear, and the
     drive objective's ALFVEX chain (FE interpolation, shift-invert eigenvectors, drive) matches FD along the geometry direction.
 
-    The risk has a kink 4e-7 behind the base geometry along this direction (vmex >= 0.16): on the fourth node surface two
+    The risk has a kink within 1e-6 of the base geometry along this direction (vmex >= 0.16): on the fourth node surface two
     maxima of |B| (theta = pi, zeta = 0 and pi / 2) exchange the global maximum that bounds the passing pitches, so a central
-    difference across it averages two slopes (0.41% off at h = 1e-5). The jvp is the derivative on the side of the base
-    geometry; a second-order forward difference on the straight path g0 + t dg stays on that side."""
+    difference across it averages two slopes (0.41% off at h = 1e-5). The kink is 4e-7 behind the base geometry with
+    booz_xform_jax 0.8.1 and between 4e-7 and 1e-6 ahead of it from 0.8.2. The jvp is the derivative at the base geometry, so it
+    equals the second-order one-sided difference on the straight path g0 + t dg taken on the side without the kink."""
     design = alfvex.prepare_design(
         INPUT,
         harmonics=alfvex.mode_family((1, -1, 3), 5),
@@ -180,7 +181,8 @@ def test_stellarator_drive_gradient_and_sidebands():
     assert jnp.isfinite(value) and value > 0
     line = lambda t: risk(jax.tree_util.tree_map(lambda a, b: a + t * b, g0, dg))  # noqa: E731
     t = 1e-6
-    np.testing.assert_allclose(ad, (-3 * value + 4 * line(t) - line(2 * t)) / (2 * t), rtol=2e-5)  # vmex 0.18: 5e-7
+    one_sided = [s * (-3 * value + 4 * line(s * t) - line(2 * s * t)) / (2 * t) for s in (1, -1)]
+    assert min(abs(fd / ad - 1) for fd in one_sided) < 2e-5  # 2e-7 on the side without the kink
     geo = g0.interpolate(jnp.arange(1, 17) / 17)
     ev = alfvex.eigenmodes(geo, design.harmonics, 3.4e-8, target_hz=104e3, count=4, ntheta=22, nzeta=16)
     pairs, gam = alfvex.growth_rate(
@@ -369,7 +371,7 @@ SWEEPS = {  # one resolution at a time, from the base (nodes 24, ns 16, mboz = n
     "VMEC ns": [dict(ns=n) for n in (16, 24, 32)],
     "Boozer mboz = nboz": [dict(mboz=n, nboz=n) for n in (4, 6, 8)],
     "angle grid": [dict(ntheta=n, nzeta=n) for n in (22, 24, 32)],
-    "harmonics m <= M": [dict(harmonics=alfvex.mode_family((1, -1, 3), m), ntheta=24, nzeta=24) for m in (5, 7, 9)],
+    "harmonics m <= M": [dict(harmonics=alfvex.mode_family((1, -1, 3), m), ntheta=40, nzeta=24) for m in (5, 7, 9)],  # 2 * 2 * 9 < 40
 }
 
 
