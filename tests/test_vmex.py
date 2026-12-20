@@ -159,7 +159,7 @@ def test_stellarator_drive_gradient_and_sidebands():
     The risk has a kink within 1e-6 of the base geometry along this direction (vmex >= 0.16): on the fourth node surface two
     maxima of |B| (theta = pi, zeta = 0 and pi / 2) exchange the global maximum that bounds the passing pitches, so a central
     difference across it averages two slopes (0.41% off at h = 1e-5). The kink is 4e-7 behind the base geometry with
-    booz_xform_jax 0.8 and between 4e-7 and 1e-6 ahead of it with 0.9. The jvp is the derivative at the base geometry, so it
+    booz_xform_jax 0.8.1 and between 4e-7 and 1e-6 ahead of it from 0.8.2. The jvp is the derivative at the base geometry, so it
     equals the second-order one-sided difference on the straight path g0 + t dg taken on the side without the kink."""
     design = alfvex.prepare_design(
         INPUT,
