@@ -523,7 +523,14 @@ def test_cylinder_newcomb_m1_and_suydam_threshold():
     """
     rho = alfvex.mass_density(2e19, 1.00727647)
     vacuum = [global_matrices(konies(16), alfvex.mode_family(6, 13, 9), rho, 16, 4, finite_beta=x) for x in (False, True)]
-    jax.tree_util.tree_map(lambda a, b: np.testing.assert_array_equal(a, b), *vacuum)  # no current, no pressure
+
+    def assert_equal_to_rounding(a, b):
+        """Test tolerance: one unit of rounding per point of the 16 x 4 grid, relative to the largest entry of the block."""
+        assert np.isfinite(a).all() and np.isfinite(b).all()
+        np.testing.assert_allclose(b, a, rtol=0, atol=16 * 4 * np.finfo(float).eps * np.abs(a).max())
+
+    # No current and no pressure: the extra terms are zero, but the two flags compile to two programs that may round differently.
+    jax.tree_util.tree_map(assert_equal_to_rounding, *vacuum)
 
     def bending_ratio(N):
         s = (jnp.arange(N) + 0.5) / N
