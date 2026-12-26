@@ -29,7 +29,7 @@ python -m pytest -q                                  # PR tier, unmarked tests (
 python -m pytest -q -m 'not scheduled'               # what the coverage job runs: adds slow
 python -m pytest -q -m scheduled -s                  # scheduled tier (about 30 min)
 ruff check . && ruff format --check .
-python -m coverage run --branch --source=src/alfvex -m pytest -q -m 'not scheduled' && python -m coverage report -m
+pip install pytest-xdist pytest-cov && python -m pytest -q -n 2 -m 'not scheduled' --cov=src/alfvex --cov-branch --cov-report= && python -m coverage report -m
 sphinx-build -W -b html docs docs/_build/html
 ```
 
@@ -66,8 +66,8 @@ comparison pages come from `python docs/make_figures.py`, which writes small pal
 figures come from the examples.
 
 Coverage is measured with branches on the PR-tier coverage run (unmarked and `slow` tests,
-`src/alfvex` only, no excluded lines or modules): statements and branches are both at
-100%. CI fails if either falls below 95%, checked separately.
+`src/alfvex` only, no excluded lines or modules): statements and branches are both above
+99%. CI fails if either falls below 95%, checked separately.
 The unmarked tests alone reach 94% of statements, because the vmex paths
 (`from_vmec_input`, `prepare_design`, `design_geometry`) run only in the slow
 tests.
