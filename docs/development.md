@@ -66,8 +66,8 @@ comparison pages come from `python docs/make_figures.py`, which writes small pal
 figures come from the examples.
 
 Coverage is measured with branches on the PR-tier coverage run (unmarked and `slow` tests,
-`src/alfvex` only, no excluded lines or modules): statements and branches are both at
-100%. CI fails if either falls below 95%, checked separately.
+`src/alfvex` only, no excluded lines or modules): statements and branches are both above
+99%. CI fails if either falls below 95%, checked separately.
 The unmarked tests alone reach 94% of statements, because the vmex paths
 (`from_vmec_input`, `prepare_design`, `design_geometry`) run only in the slow
 tests.
