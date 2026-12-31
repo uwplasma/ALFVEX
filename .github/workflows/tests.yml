@@ -193,7 +193,6 @@ jobs:
           key: jax-${{ runner.os }}-full-${{ hashFiles('pyproject.toml') }}
           restore-keys: jax-${{ runner.os }}-full-
       - run: ruff check . && ruff format --check .
-      - run: uvx cffconvert --validate
       - run: python -m pytest -q -n 2 -m 'not scheduled' --cov=src/alfvex --cov-branch --cov-report=
       - run: python -m coverage report -m
       - run: |

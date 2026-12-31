@@ -89,7 +89,7 @@ def test_boundary_gradient_and_radial_refinement():
     FD along the re-solved Boozer geometry to ~1e-8, and the full adjoint
     gradient matches the re-solve FD to 3e-5: the remainder is vmex's released
     m = 1 gauge, which the adjoint holds fixed and each re-solve lets drift
-    (closure to 3e-9 on iota, plan.md P3). The lowest eigenvalue is the
+    (closure to 3e-9 on iota). The lowest eigenvalue is the
     continuum minimum, so both it and its gradient converge at first order. That holds for the single-sign basis, whose
     m = 1 branch has its minimum at the edge; on both signs the branch splits into a cosine branch (minimum at s = 0.03) and a
     sine branch, and uniform nodes sample the near-axis minimum unevenly.
@@ -293,7 +293,7 @@ def test_resolved_equilibrium_derivative_has_a_gauge_floor():
     """Gap-mode frequency of LP-QA, AD vs re-solved equilibria in ``zs01``: the two steps agree to 1% of the remainder.
 
     With vmex <= 0.13 the remainder (4.6e-4) is flat in the step, so it is not truncation or noise: it is the m = 1 Z_sin gauge
-    that each re-solve lets drift and the adjoint holds fixed (4.4e-4 for iota, plan.md P3). vmex 0.14 holds the m = 1 family in
+    that each re-solve lets drift and the adjoint holds fixed (4.4e-4 for iota). vmex 0.14 holds the m = 1 family in
     the implicit solve and its derivative, which closes it (3e-7 and 1e-8, truncation falling with the step).
     The same mode followed by overlap (``reference``, among 8 candidates) has the same value and gradient and the same remainder.
     """
@@ -353,7 +353,7 @@ def test_m1_gauge_floor_and_stellarator_asymmetric_direction(tmp_path):
     The re-solves follow the mode by overlap (:func:`_tracked`): at ``zs11 = +1e-4`` the design's own ``[0]`` is another mode.
 
     vmex's ``frozen_path_directional_fd``, the gauge-free reference, did not work on these decks: its Newton iteration diverges
-    along ``zs11`` and gives a non-finite state along ``zs01`` after 10 steps (``plan.md`` section E): the floors are reported.
+    along ``zs11`` and gives a non-finite state along ``zs01`` after 10 steps: the floors are reported.
     """
     path = tmp_path / "input.asym"
     path.write_text(ASYMMETRIC_TOKAMAK)

@@ -227,7 +227,7 @@ quotient of the AE3D vector on ALFVEX's $F$ and $G$ (32 × 4 angles, all 1287 AL
 
 A mode is matched in frequency when the nodal cosine exceeds 0.90 and the frequencies differ by less than 1.5%, and in shape
 when the inertia-norm cosine at that match exceeds 0.5. The nodal cosine weights every node and harmonic equally; the inertia
-norm weights them by $\mu_0\rho|\nabla\Phi|^2/B^2$, the energy of the mode. The test asserts the numbers of plan step 1.7 to their printed digits (0.01 kHz, 1e-3) and the other entries, which are ALFVEX's own output from an earlier independent run, as regressions to 1e-3 kHz and 1e-4 (a relative perturbation of 1e-12 of the matrices moves them by less than 4e-9). With the $J_\parallel$ and pressure terms on (`finite_beta=True`) the 337.92 kHz row is nodal 0.720 at 267.57 kHz, inertia-norm 0.537 at 349.06 kHz, Rayleigh quotient 337.11 kHz, and the operator has seven negative $\omega^2$; this is asserted as a regression of ALFVEX, with no independent value to compare (AE3D's own run moves the mode only to 338.18 kHz when its current and pressure terms are off).
+norm weights them by $\mu_0\rho|\nabla\Phi|^2/B^2$, the energy of the mode. The test asserts the reference numbers to their printed digits (0.01 kHz, 1e-3) and the other entries, which are ALFVEX's own output from an earlier independent run, as regressions to 1e-3 kHz and 1e-4 (a relative perturbation of 1e-12 of the matrices moves them by less than 4e-9). With the $J_\parallel$ and pressure terms on (`finite_beta=True`) the 337.92 kHz row is nodal 0.720 at 267.57 kHz, inertia-norm 0.537 at 349.06 kHz, Rayleigh quotient 337.11 kHz, and the operator has seven negative $\omega^2$; this is asserted as a regression of ALFVEX, with no independent value to compare (AE3D's own run moves the mode only to 338.18 kHz when its current and pressure terms are off).
 
 The AE3D values come from the answer packet. `egn_values.dat` stores $\sqrt{f^2}$ for $f^2 \ge 0$ and $f^2$ itself for the
 five negative roots of the 1287, so the fixture keeps the signed $f^2$ of `egn_mode_asci.dat`. The exported matrices
@@ -491,11 +491,11 @@ solve converged and the selection does not split a tied set. Each route is teste
   `[0]` instead mixes the two modes in the central difference at $h = 10^{-4}$ (remainder 0.51).
 
   In the table the remainder does not move with the step, so it is a systematic difference between the re-solve and the adjoint,
-  which the plan attributes to the released $m = 1$ gauge (the adjoint holds it fixed, each re-solve lets it
+  which is attributed to the released $m = 1$ gauge (the adjoint holds it fixed, each re-solve lets it
   drift; 4.4e-4 for $\iota$ on `zs01`). **Not closed:** vmex's gauge-free reference `frozen_path_directional_fd`
   did not run on these decks. Along `zs11` its Newton iteration diverges (the residual grows from 2e-3 to 67 in two
   steps), and along `zs01` it reaches a non-finite state after 10 steps. The `zs11` and `zs01` sensitivities
-  are therefore verified to the floors above and not to 1e-5, and `plan.md` keeps that item open.
+  are therefore verified to the floors above and not to 1e-5. That item stays open.
 
 **Resolution budget of the real objective** (single-sign basis, `parity="single"`, computed before the default changed; not rerun). The lowest of the two $n = 1$ gap modes of LP-QA (102 kHz, next section) and
 its gradient in the four coefficients of the QA example (`rc11, zs11, rc12, zs12`). Base: 24 FE nodes, $n_s = 16$,
@@ -760,8 +760,7 @@ tokamak gates use {func}`alfvex.circular_torus`, axisymmetric (`helical = 0`,
 - Finite orbit width and finite Larmor radius in the drive.
 - Continuum damping is a prototype, not a released feature. A complex-contour prototype of the reduced model gives a damping
   1.37x that of an independent 1-D model for the Bowden-Hole-Könies tokamak TAE (arXiv:1507.02072), and the root selection across
-  contour depths is unsettled, so no number is quoted as a result. The program and its acceptance targets are in section H of
-  `plan.md`. Electron Landau damping is not computed either: subtract an external $\gamma_d$.
+  contour depths is unsettled, so no number is quoted as a result. Electron Landau damping is not computed either: subtract an external $\gamma_d$.
 - AE3D LHD (37, 73.7 kHz) and QPS (149 kHz) published frequencies need
   their equilibria; Mishchenko et al. (2011) is not yet a gate.
 - Optimization: HSX optimization (the HSX fixed-boundary decks are
