@@ -990,7 +990,7 @@ A mode is isolated when both solves converged, the shift is below `shift_tol` (1
 unresolved modes (a continuum mode converges in $L^2$ trivially, with shift below 1% and overlap above 0.95).
 
 {func}`alfvex.geometry_frequencies`, {func}`alfvex.design_frequencies` and {func}`alfvex.geometry_growth_rates` are
-first order in the geometry (rule 5 of the plan): they return the solver `Status` and are NaN, values and derivatives, unless the solve
+first order in the geometry: they return the solver `Status` and are NaN, values and derivatives, unless the solve
 converged and its selection does not split a tied set ($\mathrm{gap} > 10^{-8}\max|\omega^2|$). The classification is a separate, non-differentiable
 check that the selected modes are the ones the objective is meant to move.
 
@@ -1015,6 +1015,6 @@ keeps overlap 0.999994 and lead 0.9993, moves by $-2.7$ mHz across the switch, a
 $10^{-5}$ to $3.2\times10^{-5}$ and $3.2\times10^{-7}$ (the $h^2$ truncation); the nodal overlap of its neighbours is 0.66
 to 0.77, their inertia-norm overlap below $10^{-3}$. An equal mixture of two modes (overlaps 0.707, 0.707) and a mode lost
 from a two-candidate set (overlap $2\times10^{-4}$) are rejected. Not built: the guard band of harmonics, the cluster trace
-through a genuine crossing and shortening of the step by the caller (plan step 2.7). As noted above for refinement, a
+through a genuine crossing and shortening of the step by the caller. As noted above for refinement, a
 continuum-like mode has a singular $\phi'$ that dominates the $G$ norm; the matching is meant for gap modes.
 

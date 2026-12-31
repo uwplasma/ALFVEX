@@ -321,7 +321,7 @@ ruff check . && ruff format --check .
 sphinx-build -W -b html docs docs/_build/html
 ```
 
-`python docs/make_figures.py` regenerates the figures of this page and of the documentation. To cite ALFVEX, use
-[`CITATION.cff`](https://github.com/uwplasma/ALFVEX/blob/main/CITATION.cff) and the papers whose models it implements
+`python docs/make_figures.py` regenerates the figures of this page and of the documentation. To cite ALFVEX, name R. Jorge,
+ALFVEX, <https://github.com/uwplasma/ALFVEX>, and cite the papers whose models it implements
 ([references](https://alfvex.readthedocs.io/en/latest/references.html)). ALFVEX uses SOLVAX for its eigensolvers, VMEX for
 equilibria and their adjoint, and booz_xform_jax for Boozer coordinates. MIT license.

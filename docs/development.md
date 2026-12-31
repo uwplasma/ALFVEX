@@ -19,7 +19,7 @@ Three tiers, selected by two markers (`slow`, `scheduled`) and the workflow that
 
 | Tier | Contents | Runs |
 |---|---|---|
-| PR | analytic and contract tests (unmarked) in the Python 3.10–3.14 matrix and on the oldest stack (Python 3.10, JAX 0.4.38, SOLVAX 0.36.0); `slow` (vmex solves, 64-harmonic AE3D band) added in the coverage job; the installed-wheel smoke test; lint, coverage ≥ 95% (statements and branches, `-m 'not scheduled'`), docs, CITATION.cff; on main, nightly and manual runs (not on PRs), the `gpu` tests on a CUDA runner | every PR and push (`tests.yml`) |
+| PR | analytic and contract tests (unmarked) in the Python 3.10–3.14 matrix and on the oldest stack (Python 3.10, JAX 0.4.38, SOLVAX 0.36.0); `slow` (vmex solves, 64-harmonic AE3D band) added in the coverage job; the installed-wheel smoke test; lint, coverage ≥ 95% (statements and branches, `-m 'not scheduled'`), docs; on main, nightly and manual runs (not on PRs), the `gpu` tests on a CUDA runner | every PR and push (`tests.yml`) |
 | Scheduled | `scheduled`: frozen-path gradients, resolution budgets, gauge floors; the same minimum stack with the `slow` tests, the minimum vmex stack (Python 3.11, vmex 0.16.0, JAX 0.9.2, SOLVAX 0.37.0) and the latest stack (Python 3.14, everything upgraded) | weekly and on demand (`scheduled.yml`) |
 | Release | external comparisons and high-resolution runs; see the checklist below | by hand before a tag |
 
@@ -54,7 +54,7 @@ Release tier, to be run and recorded in the release notes before every tag (not 
    and `examples/benchmark.py` (`RESEARCH = True`) at equal accuracy.
 4. `python -m build`, `twine check`, the smoke test above on the wheel to be uploaded, then `git tag vX.Y.Z` (the tag must
    equal `version` in `pyproject.toml` and `alfvex.__version__`): the `Publish` workflow uploads through PyPI trusted
-   publishing (environment `pypi`). Update `version` and `date-released` in `CITATION.cff` in the same commit.
+   publishing (environment `pypi`).
 
 CI runs the PR matrix on Python 3.10–3.14 (3.11 on main and nightly only) and the vmex path, lint, coverage and docs on Python 3.12. SOLVAX comes
 from PyPI (0.36.0 or newer). Keep Python 3.10 working (the `tomli` fallback, no newer-JAX-only functions). Multiply a
@@ -94,7 +94,7 @@ helpers the test uses, and the script with `RESEARCH = True` regenerates the tab
 ## Citing
 
 If you use ALFVEX, please cite the repository
-(<https://github.com/uwplasma/ALFVEX>, `CITATION.cff`) and the papers whose models it implements:
+(<https://github.com/uwplasma/ALFVEX>) and the papers whose models it implements:
 Spong, Sanchez & Weller (2003) for the continuum, Spong, D'Azevedo & Todo
 (2010) for the global operator, and Könies et al. (2018) for the TAE
 benchmark ({doc}`references`).
